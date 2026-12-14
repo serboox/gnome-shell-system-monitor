@@ -35,6 +35,7 @@ import { migrateSettings } from './migration.js';
 import { color_from_string, smStyleManager, build_menu_info } from './base.js';
 import { source_remove_if_alive, source_is_alive } from './common.js';
 import { smMountsMonitor, Bar, Pie } from './mounts.js';
+import { ProcessSections } from './processes.js';
 import { Battery } from './widgets/battery.js';
 import { Cpu } from './widgets/cpu.js';
 import { Disk } from './widgets/disk.js';
@@ -324,6 +325,10 @@ export default class SystemMonitorExtension extends Extension {
 
         tray.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
+        this._processSections = new ProcessSections(tray.menu);
+
+        tray.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
+
         tray.menu.connectObject(
             'open-state-changed',
             (menu, isOpen) => {
@@ -465,6 +470,8 @@ export default class SystemMonitorExtension extends Extension {
         }
 
         this.__sm.tray.menu.disconnectObject(this);
+        this._processSections.destroy();
+        this._processSections = null;
         for (let elt of this.__sm.widgetMap.values()) {
             elt.destroy();
         }
