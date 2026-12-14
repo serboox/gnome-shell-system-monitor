@@ -19,4 +19,4 @@ jobs:
       uses: actions/upload-artifact@v4
       with:
         name: zipball
-        path: dist/system-monitor-next@paradoxxx.zero.gmail.com.zip
+        path: dist/system-monitor@serboox.github.io.zip

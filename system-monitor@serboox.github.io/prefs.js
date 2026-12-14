@@ -720,7 +720,7 @@ const SMMonitorsPage = GObject.registerClass({
                 if (c && c.uuid && c.type)
                     this._monitors.push(c);
             } catch {
-                console.warn('system-monitor-next: skipping malformed monitor config');
+                console.warn('system-monitor: skipping malformed monitor config');
             }
         }
     }
@@ -877,7 +877,7 @@ const SMMonitorsPage = GObject.registerClass({
 
 // ** What's New Page **
 
-const PROJECT_URL = 'https://github.com/mgalgs/gnome-shell-system-monitor-next-applet';
+const PROJECT_URL = 'https://github.com/serboox/gnome-shell-system-monitor-applet';
 
 const SMWhatsNewPage = GObject.registerClass({
     GTypeName: 'SMWhatsNewPage',

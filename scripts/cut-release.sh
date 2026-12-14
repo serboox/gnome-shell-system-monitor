@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# cut-release.sh -- cut a system-monitor-next release.
+# cut-release.sh -- cut a system-monitor release.
 #
 # Derives the version, runs every release check, builds and verifies the
 # zip, then creates and pushes a signed tag. The only step left to a human
@@ -15,7 +15,7 @@
 #
 set -euo pipefail
 
-UUID="system-monitor-next@paradoxxx.zero.gmail.com"
+UUID="system-monitor@serboox.github.io"
 ZIPFILE="dist/${UUID}.zip"
 RELEASE_BRANCH="master"
 

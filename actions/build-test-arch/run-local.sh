@@ -14,7 +14,7 @@ make -C "${SCRIPT_DIR}" image
 echo
 echo "Running Arch build test container..."
 
-docker run --rm mgalgs/system-monitor-next-build-test-arch
+docker run --rm mgalgs/system-monitor-build-test-arch
 
 echo
 echo "Arch build test finished."

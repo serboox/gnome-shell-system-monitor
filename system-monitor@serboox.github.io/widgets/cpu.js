@@ -179,7 +179,7 @@ const Cpu = class SystemMonitor_Cpu extends ElementBase {
         // don't clobber each other's saved state.
         return GLib.build_filenamev([
             GLib.get_user_cache_dir(),
-            `system-monitor-next-cpu-avg-${this.device_id}.json`
+            `system-monitor-cpu-avg-${this.device_id}.json`
         ]);
     }
     _loadAvgState() {

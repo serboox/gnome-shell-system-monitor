@@ -36,7 +36,7 @@ gettext) must be on `PATH`.
 4. Upload the zip. `make cut-release` prints the path and the link:
 
    ```
-   Upload dist/system-monitor-next@paradoxxx.zero.gmail.com.zip at:
+   Upload dist/system-monitor@serboox.github.io.zip at:
      https://extensions.gnome.org/upload/
    ```
 

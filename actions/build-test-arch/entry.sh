@@ -11,8 +11,8 @@ mkdir -p /home/builder/build
 cd /home/builder/build
 
 # Clone the AUR build files
-git clone https://aur.archlinux.org/gnome-shell-extension-system-monitor-next-git.git
-cd gnome-shell-extension-system-monitor-next-git
+git clone https://aur.archlinux.org/gnome-shell-extension-system-monitor-git.git
+cd gnome-shell-extension-system-monitor-git
 makepkg --install --noconfirm
 
 if [[ $? -eq 0 ]]; then

@@ -27,4 +27,4 @@ jobs:
         SOURCES="$PWD"
         cd ./actions/build-test-rpm/
         make image-${{ matrix.fedora-version }}
-        docker run --rm -v "$SOURCES":/source -e GSSMN_SOURCES=/source -e GSSMN_SHA1=${{ github.sha }} mgalgs/system-monitor-next-build-test-rpm:${{ matrix.fedora-version }}
+        docker run --rm -v "$SOURCES":/source -e GSSMN_SOURCES=/source -e GSSMN_SHA1=${{ github.sha }} mgalgs/system-monitor-build-test-rpm:${{ matrix.fedora-version }}

@@ -16,7 +16,7 @@ CLOUD_INIT_DIR="$VM_DIR/cloud-init"
 VMSCONF="$VM_DIR/vms.conf"
 
 # --- Extension ---
-EXT_UUID="system-monitor-next@paradoxxx.zero.gmail.com"
+EXT_UUID="system-monitor@serboox.github.io"
 
 # --- Libvirt connection (user session, no root) ---
 VIRSH="virsh -c qemu:///session"

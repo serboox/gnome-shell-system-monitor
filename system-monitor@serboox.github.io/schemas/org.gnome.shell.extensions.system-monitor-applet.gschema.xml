@@ -1,19 +1,19 @@
 <schemalist gettext-domain="system-monitor">
-  <enum id="org.gnome.shell.extensions.system-monitor-next-applet.display-style">
+  <enum id="org.gnome.shell.extensions.system-monitor-applet.display-style">
     <value value="0" nick="digit"/>
     <value value="1" nick="graph"/>
     <value value="2" nick="both"/>
   </enum>
-  <enum id="org.gnome.shell.extensions.system-monitor-next-applet.disk-usage-style">
+  <enum id="org.gnome.shell.extensions.system-monitor-applet.disk-usage-style">
     <value value="0" nick="pie"/>
     <value value="1" nick="bar"/>
     <value value="2" nick="none"/>
   </enum>
-  <enum id="org.gnome.shell.extensions.system-monitor-next-applet.freq-display-mode">
+  <enum id="org.gnome.shell.extensions.system-monitor-applet.freq-display-mode">
     <value value="0" nick="max"/>
     <value value="1" nick="average"/>
   </enum>
-  <schema id="org.gnome.shell.extensions.system-monitor-next-applet" path="/org/gnome/shell/extensions/system-monitor-next-applet/">
+  <schema id="org.gnome.shell.extensions.system-monitor-applet" path="/org/gnome/shell/extensions/system-monitor-applet/">
     <key name="settings-schema-version" type="i">
       <default>0</default>
       <summary>Settings schema version</summary>
@@ -49,7 +49,7 @@
       <summary>Display Memory In Menu</summary>
       <description>Set to true to show memory in pop-up menu</description>
     </key>
-    <key name="memory-style" enum="org.gnome.shell.extensions.system-monitor-next-applet.display-style">
+    <key name="memory-style" enum="org.gnome.shell.extensions.system-monitor-applet.display-style">
       <default>'graph'</default>
       <summary>Choose the display style.</summary>
     </key>
@@ -78,7 +78,7 @@
       <summary>Display Swap In Menu</summary>
       <description>Set to true to show swap in pop-up menu</description>
     </key>
-    <key name="swap-style" enum="org.gnome.shell.extensions.system-monitor-next-applet.display-style">
+    <key name="swap-style" enum="org.gnome.shell.extensions.system-monitor-applet.display-style">
       <default>'graph'</default>
       <summary>Choose the display style.</summary>
     </key>
@@ -107,7 +107,7 @@
       <summary>Display Cpu In Menu</summary>
       <description>Set to true to show cpu in pop-up menu</description>
     </key>
-    <key name="cpu-style" enum="org.gnome.shell.extensions.system-monitor-next-applet.display-style">
+    <key name="cpu-style" enum="org.gnome.shell.extensions.system-monitor-applet.display-style">
       <default>'graph'</default>
       <summary>Choose the display style.</summary>
     </key>
@@ -141,7 +141,7 @@
       <summary>Display GPU In Menu</summary>
       <description>Set to true to show GPU in pop-up menu</description>
     </key>
-    <key name="gpu-style" enum="org.gnome.shell.extensions.system-monitor-next-applet.display-style">
+    <key name="gpu-style" enum="org.gnome.shell.extensions.system-monitor-applet.display-style">
       <default>'graph'</default>
       <summary>Choose the display style.</summary>
     </key>
@@ -170,11 +170,11 @@
       <summary>Display Freq In Menu</summary>
       <description>Set to true to show freq in pop-up menu</description>
     </key>
-    <key name="freq-style" enum="org.gnome.shell.extensions.system-monitor-next-applet.display-style">
+    <key name="freq-style" enum="org.gnome.shell.extensions.system-monitor-applet.display-style">
       <default>'graph'</default>
       <summary>Choose the display style.</summary>
     </key>
-    <key name="freq-display-mode" enum="org.gnome.shell.extensions.system-monitor-next-applet.freq-display-mode">
+    <key name="freq-display-mode" enum="org.gnome.shell.extensions.system-monitor-applet.freq-display-mode">
       <default>'max'</default>
       <summary>Display mode for CPU frequency</summary>
       <description>Choose how to display CPU frequency: maximum across all cores or average of all cores</description>
@@ -204,7 +204,7 @@
       <summary>Display Net In Menu</summary>
       <description>Set to true to show net in pop-up menu</description>
     </key>
-    <key name="net-style" enum="org.gnome.shell.extensions.system-monitor-next-applet.display-style">
+    <key name="net-style" enum="org.gnome.shell.extensions.system-monitor-applet.display-style">
       <default>'graph'</default>
       <summary>Choose the display style.</summary>
     </key>
@@ -237,11 +237,11 @@
       <summary>Display Disk In Menu</summary>
       <description>Set to true to show disk in pop-up menu</description>
     </key>
-    <key name="disk-style" enum="org.gnome.shell.extensions.system-monitor-next-applet.display-style">
+    <key name="disk-style" enum="org.gnome.shell.extensions.system-monitor-applet.display-style">
       <default>'graph'</default>
       <summary>Choose the display style.</summary>
     </key>
-    <key name="disk-usage-style" enum="org.gnome.shell.extensions.system-monitor-next-applet.disk-usage-style">
+    <key name="disk-usage-style" enum="org.gnome.shell.extensions.system-monitor-applet.disk-usage-style">
       <default>'pie'</default>
       <summary>Choose the disk usage display style.</summary>
     </key>
@@ -270,7 +270,7 @@
       <summary>Display Temps In Menu</summary>
       <description>Set to true to show thermal in pop-up menu</description>
     </key>
-    <key name="thermal-style" enum="org.gnome.shell.extensions.system-monitor-next-applet.display-style">
+    <key name="thermal-style" enum="org.gnome.shell.extensions.system-monitor-applet.display-style">
       <default>'graph'</default>
       <summary>Choose the display style.</summary>
     </key>
@@ -309,7 +309,7 @@
       <summary>Display Fans In Menu</summary>
       <description>Set to true to show fan in pop-up menu</description>
     </key>
-    <key name="fan-style" enum="org.gnome.shell.extensions.system-monitor-next-applet.display-style">
+    <key name="fan-style" enum="org.gnome.shell.extensions.system-monitor-applet.display-style">
       <default>'graph'</default>
       <summary>Choose the display style.</summary>
     </key>
@@ -476,7 +476,7 @@
       <summary>Display 'batt'</summary>
       <description>Set to true to show battery in pop-up menu</description>
     </key>
-    <key name="battery-style" enum="org.gnome.shell.extensions.system-monitor-next-applet.display-style">
+    <key name="battery-style" enum="org.gnome.shell.extensions.system-monitor-applet.display-style">
       <default>'digit'</default>
       <summary>Choose the display style.</summary>
     </key>

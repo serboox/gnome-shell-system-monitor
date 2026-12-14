@@ -7,7 +7,7 @@ export default [
     js.configs.recommended,
     {
         ignores: [
-            'system-monitor-next@paradoxxx.zero.gmail.com/extension.js',
+            'system-monitor@serboox.github.io/extension.js',
         ],
         languageOptions: {
             globals: {

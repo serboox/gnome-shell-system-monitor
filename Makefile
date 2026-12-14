@@ -1,6 +1,6 @@
 # -*- coding: utf-8; mode: makefile-gmake -*-
 
-UUID = system-monitor-next@paradoxxx.zero.gmail.com
+UUID = system-monitor@serboox.github.io
 INSTALLNAME = $(UUID)
 PREFIX ?= $(HOME)/.local
 
@@ -17,7 +17,7 @@ BASE_MODULES = \
   $(UUID)/stylesheet.css \
   $(UUID)/gpu_usage.sh
 
-GSCHEMA_XML = $(UUID)/schemas/org.gnome.shell.extensions.system-monitor-next-applet.gschema.xml
+GSCHEMA_XML = $(UUID)/schemas/org.gnome.shell.extensions.system-monitor-applet.gschema.xml
 GSCHEMA_COMPILED = $(UUID)/schemas/gschemas.compiled
 
 VERSION ?= 0
@@ -25,7 +25,7 @@ ZIPFILE = $(UUID).zip
 
 # Files that must be present in the release zip (sanity check)
 RELEASE_REQUIRED = metadata.json extension.js prefs.js base.js stylesheet.css \
-    schemas/org.gnome.shell.extensions.system-monitor-next-applet.gschema.xml \
+    schemas/org.gnome.shell.extensions.system-monitor-applet.gschema.xml \
     widgets/cpu.js ui/prefsGeneralSettings.ui
 
 INSTALLBASE = $(PREFIX)/share/gnome-shell/extensions
@@ -190,7 +190,7 @@ build.clean:
 
 translate:
 	$(Q)cd po;\
-           ./compile.sh ../system-monitor-next@paradoxxx.zero.gmail.com/locale \
+           ./compile.sh ../system-monitor@serboox.github.io/locale \
 	   | tr '\n' ' ' \
 	   | sed -e 's/^/  [$@   ] /;'; echo
 	$(call msg,$@,OK)

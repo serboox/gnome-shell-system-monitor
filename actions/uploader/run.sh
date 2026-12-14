@@ -2,7 +2,7 @@
 
 set -e
 
-[[ -d ./system-monitor-next@paradoxxx.zero.gmail.com ]] || {
+[[ -d ./system-monitor@serboox.github.io ]] || {
     echo "Please execute this script from the root of the extension repo"
     exit 1
 }
@@ -10,5 +10,5 @@ git config --global --add safe.directory /github/workspace
 make zip-file
 export USERNAME
 export PASSWORD
-export ZIPBALL=./dist/system-monitor-next@paradoxxx.zero.gmail.com.zip
+export ZIPBALL=./dist/system-monitor@serboox.github.io.zip
 python3 /app/upload.py

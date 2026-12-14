@@ -31,14 +31,14 @@ echo "Commit: ${GSSMN_SHA1}"
 for ver in ${FEDORA_VERSIONS}; do
     echo "Building image for ${ver}..."
     make -C "${SCRIPT_DIR}" "image-${ver}"
-    echo "Built image mgalgs/system-monitor-next-build-test-rpm:${ver}"
+    echo "Built image mgalgs/system-monitor-build-test-rpm:${ver}"
     echo
     echo "Running RPM build test for ${ver}..."
     docker run --rm \
            -v "${GSSMN_SOURCES}":/source \
            -e GSSMN_SOURCES=/source \
            -e GSSMN_SHA1="${GSSMN_SHA1}" \
-           "mgalgs/system-monitor-next-build-test-rpm:${ver}"
+           "mgalgs/system-monitor-build-test-rpm:${ver}"
     echo "Done: ${ver}"
     echo
 done

@@ -1,12 +1,12 @@
 {
-  "name": "gnome-shell-system-monitor-next-applet",
+  "name": "gnome-shell-system-monitor-applet",
   "version": "1.0.0",
   "description": "![Extension uploader](https://github.com/mgalgs/gnome-shell-system-monitor-next-applet/workflows/Extension%20uploader/badge.svg)",
   "main": "eslint.config.js",
   "type": "module",
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
-    "lint": "eslint system-monitor-next@paradoxxx.zero.gmail.com"
+    "lint": "eslint system-monitor@serboox.github.io"
   },
   "repository": {
     "type": "git",

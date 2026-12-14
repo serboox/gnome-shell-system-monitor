@@ -80,7 +80,7 @@ There are three ways to install this extension: via the browser, via a package m
 ### Browser Installation
 
 1. If you haven't done so already, install the [gnome-browser-connector](https://gnome.pages.gitlab.gnome.org/gnome-browser-integration/pages/installation-guide.html) package using your distro's package manager, as well as the GNOME Shell integration browser extension for [Firefox](https://addons.mozilla.org/en-US/firefox/addon/gnome-shell-integration/) or [Chrome](https://chrome.google.com/webstore/detail/gnome-shell-integration/gphhapmejobijbbhgpjhcjognlahblep). If you've already installed other GNOME Shell extensions from extensions.gnome.org, you can skip this step.
-2. Visit [the system-monitor-next page on extensions.gnome.org](https://extensions.gnome.org/extension/3010/system-monitor-next/).
+2. Visit [the system-monitor page on extensions.gnome.org](https://extensions.gnome.org/extension/3010/system-monitor/).
 3. Click the toggle button next to the extension's name to install.
 
 If the installation was successful, the toggle button should now show "ON". If it failed (or if you see an error message like "Meta is null" in the GNOME Extensions app), please ensure that you have installed all of the [prerequisites](#prerequisites), that you have restarted GNOME Shell, and that your GNOME Shell version is supported.
@@ -90,7 +90,7 @@ If the installation was successful, the toggle button should now show "ON". If i
 This extension is available in the repositories of several distributions for any users who prefer to leave extension updates to their package manager:
 
 - **Fedora**: `dnf install gnome-shell-extension-system-monitor-applet`
-- **Arch (AUR)**: `yay gnome-shell-extension-system-monitor-next-git`
+- **Arch (AUR)**: `yay gnome-shell-extension-system-monitor-git`
 
 After installation, the extension will be available for enabling in GNOME Extensions app.
 
@@ -104,7 +104,7 @@ After installation, the extension will be available for enabling in GNOME Extens
    ```
 2. Install:
    ```
-   cd gnome-shell-system-monitor-next-applet
+   cd gnome-shell-system-monitor-applet
    make install
    ```
 3. Reload GNOME Shell:
@@ -112,7 +112,7 @@ After installation, the extension will be available for enabling in GNOME Extens
    - Wayland: Log out and log back in
 4. Enable the extension:
    ```
-   gnome-extensions enable system-monitor-next@paradoxxx.zero.gmail.com
+   gnome-extensions enable system-monitor@serboox.github.io
    ```
 
 Now you can hack away on the extension in your clone of the repo and test
@@ -166,7 +166,7 @@ Wayland currently doesn't have a way to reload GNOME Shell, so you'll need to lo
 2. Start a new terminal *inside* the nested session. Don't panic if the terminal appears outside the nested window - the dbus session address will be configured to point at the nested session.
 3. In this new terminal, enable the extension:
    ```
-   gnome-extensions enable system-monitor-next@paradoxxx.zero.gmail.com
+   gnome-extensions enable system-monitor@serboox.github.io
    ```
 
 You might also need to enable the extension using the GNOME Extensions app inside your nested session.
@@ -259,4 +259,4 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 ## Fork Information
 
-This repository was originally forked from `paradoxxxzero/gnome-shell-system-monitor-applet` for packaging purposes, aiming to maintain a continuously updated release on [extensions.gnome.org](https://extensions.gnome.org/extension/3010/system-monitor-next/). As the upstream repository appears to be unmaintained, this is now a full and proper fork.
+This repository was originally forked from `paradoxxxzero/gnome-shell-system-monitor-applet` for packaging purposes, aiming to maintain a continuously updated release on [extensions.gnome.org](https://extensions.gnome.org/extension/3010/system-monitor/). As the upstream repository appears to be unmaintained, this is now a full and proper fork.

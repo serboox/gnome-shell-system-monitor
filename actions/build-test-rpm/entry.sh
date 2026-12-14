@@ -3,7 +3,7 @@
 # Required environment variables:
 
 #   - GSSMN_SOURCES :: Directory containing the
-#                      gnome-shell-system-monitor-next sources
+#                      gnome-shell-system-monitor sources
 #   - GSSMN_SHA1    :: The sha1 to checkout and build
 
 set -e
@@ -50,7 +50,7 @@ git config --global --add safe.directory "$GSSMN_SOURCES"
 # Create a source archive directly from the mounted repository without modifying it
 git -C "$GSSMN_SOURCES" archive \
     --format=tar.gz \
-    --prefix=gnome-shell-system-monitor-next-applet-${GSSMN_SHA1}/ \
+    --prefix=gnome-shell-system-monitor-applet-${GSSMN_SHA1}/ \
     "$GSSMN_SHA1" > "$SOURCE_TARBALL_PATH"
 SOURCE_SHA512=$(sha512sum "$SOURCE_TARBALL_PATH" | awk '{print $1}')
 

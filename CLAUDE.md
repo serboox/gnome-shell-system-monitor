@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A GNOME Shell extension that displays system resource usage (CPU, memory, disk, network, GPU, battery) in the top panel. This is a fork of paradoxxxzero/gnome-shell-system-monitor-applet, now actively maintained.
 
-**Extension UUID:** `system-monitor-next@paradoxxx.zero.gmail.com`
+**Extension UUID:** `system-monitor@serboox.github.io`
 
 **Supported GNOME Shell versions:** 45, 46, 47, 48, 49, 50, 51
 
@@ -80,7 +80,7 @@ dbus-run-session -- gnome-shell --nested --wayland
 
 After starting the nested session, open a terminal **inside** it and enable the extension:
 ```bash
-gnome-extensions enable system-monitor-next@paradoxxx.zero.gmail.com
+gnome-extensions enable system-monitor@serboox.github.io
 ```
 
 To capture debug logs with custom screen size:
@@ -167,7 +167,7 @@ make vm-destroy VM=gssmn-fedora42
 
 ```bash
 # Compile translations (happens automatically during build)
-cd po && ./compile.sh ../system-monitor-next@paradoxxx.zero.gmail.com/locale
+cd po && ./compile.sh ../system-monitor@serboox.github.io/locale
 ```
 
 Translation files are in `po/<LANG>/system-monitor.po`.
@@ -176,7 +176,7 @@ Translation files are in `po/<LANG>/system-monitor.po`.
 
 ### Core Files
 
-All extension source files are in `system-monitor-next@paradoxxx.zero.gmail.com/`:
+All extension source files are in `system-monitor@serboox.github.io/`:
 
 - **`extension.js`** (~300 lines): Extension lifecycle (enable/disable), config-driven widget instantiation
   - `WIDGET_CLASSES` lookup table maps type strings to constructors
@@ -209,7 +209,7 @@ All extension source files are in `system-monitor-next@paradoxxx.zero.gmail.com/
 
 ### Settings and Schemas
 
-- **Schema XML:** `schemas/org.gnome.shell.extensions.system-monitor-next-applet.gschema.xml`
+- **Schema XML:** `schemas/org.gnome.shell.extensions.system-monitor-applet.gschema.xml`
   - Must be compiled with `glib-compile-schemas` before use
   - **`monitors` key** (type `as`): JSON array of widget configurations — the primary config mechanism
   - Legacy per-widget keys (`{metric}-{property}`) remain for backward compat

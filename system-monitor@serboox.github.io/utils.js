@@ -1,5 +1,5 @@
 function sm_log(message, level = 'log') {
-    const prefix = '[system-monitor-next]';
+    const prefix = '[system-monitor]';
     switch (level) {
         case 'error':
             console.error(`${prefix} ${message}`);
