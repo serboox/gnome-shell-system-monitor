@@ -209,7 +209,7 @@ All extension source files are in `system-monitor@serboox.github.io/`:
 
 ### Settings and Schemas
 
-- **Schema XML:** `schemas/org.gnome.shell.extensions.serboox-system-monitor.gschema.xml`
+- **Schema XML:** `schemas/org.gnome.shell.extensions.system-monitor.gschema.xml`
   - Must be compiled with `glib-compile-schemas` before use
   - **`monitors` key** (type `as`): JSON array of widget configurations — the primary config mechanism
   - Legacy per-widget keys (`{metric}-{property}`) remain for backward compat

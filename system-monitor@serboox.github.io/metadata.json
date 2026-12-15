@@ -4,7 +4,7 @@
     "name": "system-monitor",
     "url": "https://github.com/serboox/gnome-shell-system-monitor",
     "description": "Display system information in GNOME Shell status bar, such as memory, CPU, disk and battery usages, network rates…\n\nPlease see the extension homepage for prerequisite packages that must be installed first.\n\nIf you get an error after updating, try restarting GNOME Shell or logging out and logging back in.",
-    "settings-schema": "org.gnome.shell.extensions.serboox-system-monitor",
+    "settings-schema": "org.gnome.shell.extensions.system-monitor",
     "gettext-domain": "system-monitor",
     "version": -1
 }
