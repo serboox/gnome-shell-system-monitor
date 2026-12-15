@@ -17,7 +17,7 @@ BASE_MODULES = \
   $(UUID)/stylesheet.css \
   $(UUID)/gpu_usage.sh
 
-GSCHEMA_XML = $(UUID)/schemas/org.gnome.shell.extensions.system-monitor-applet.gschema.xml
+GSCHEMA_XML = $(UUID)/schemas/org.gnome.shell.extensions.serboox-system-monitor.gschema.xml
 GSCHEMA_COMPILED = $(UUID)/schemas/gschemas.compiled
 
 VERSION ?= 0
@@ -25,7 +25,7 @@ ZIPFILE = $(UUID).zip
 
 # Files that must be present in the release zip (sanity check)
 RELEASE_REQUIRED = metadata.json extension.js prefs.js base.js stylesheet.css \
-    schemas/org.gnome.shell.extensions.system-monitor-applet.gschema.xml \
+    schemas/org.gnome.shell.extensions.serboox-system-monitor.gschema.xml \
     widgets/cpu.js ui/prefsGeneralSettings.ui
 
 INSTALLBASE = $(PREFIX)/share/gnome-shell/extensions

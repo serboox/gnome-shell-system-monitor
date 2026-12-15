@@ -877,7 +877,7 @@ const SMMonitorsPage = GObject.registerClass({
 
 // ** What's New Page **
 
-const PROJECT_URL = 'https://github.com/serboox/gnome-shell-system-monitor-applet';
+const PROJECT_URL = 'https://github.com/serboox/gnome-shell-system-monitor';
 
 const SMWhatsNewPage = GObject.registerClass({
     GTypeName: 'SMWhatsNewPage',

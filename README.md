@@ -104,7 +104,7 @@ After installation, the extension will be available for enabling in GNOME Extens
    ```
 2. Install:
    ```
-   cd gnome-shell-system-monitor-applet
+   cd gnome-shell-system-monitor
    make install
    ```
 3. Reload GNOME Shell:
@@ -212,7 +212,7 @@ See [`testing/vm/README.md`](testing/vm/README.md) for detailed usage, architect
 
 To contribute a translation:
 1. Fork the repository
-2. Add/update your `po/<YOUR_LANG>/system-monitor-applet.po` file
+2. Add/update your `po/<YOUR_LANG>/system-monitor.po` file
 3. Submit a pull request
 4. Drink water
 

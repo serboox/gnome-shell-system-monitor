@@ -11,7 +11,7 @@ with open(config_path) as f:
     data = json.load(f)
 
 monitors = data.get('monitors', data) if isinstance(data, dict) else data
-schema = 'org.gnome.shell.extensions.system-monitor-applet'
+schema = 'org.gnome.shell.extensions.serboox-system-monitor'
 
 parts = [json.dumps(m, separators=(',', ':')) for m in monitors]
 gvar = '[' + ', '.join("'" + p + "'" for p in parts) + ']'

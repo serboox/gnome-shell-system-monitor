@@ -1,5 +1,5 @@
 {
-  "name": "gnome-shell-system-monitor-applet",
+  "name": "gnome-shell-system-monitor",
   "version": "1.0.0",
   "description": "![Extension uploader](https://github.com/mgalgs/gnome-shell-system-monitor-next-applet/workflows/Extension%20uploader/badge.svg)",
   "main": "eslint.config.js",
