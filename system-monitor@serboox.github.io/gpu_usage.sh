@@ -29,8 +29,17 @@ GPU_INDEX=${1:-0}
 
 # This will print three lines. The first one is the the total vRAM available,
 # the second one is the used vRAM and the third on is the GPU usage in %.
+# GPU_INDEX is an index, an NVIDIA PCI bus id, or "all": then the memory is
+# summed over the GPUs and the usage is that of the busiest one.
 if nvidia-smi --list-gpus > /dev/null 2>&1  ; then
-	nvidia-smi -i "$GPU_INDEX" --query-gpu=memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits | while IFS=', ' read -r a b c; do echo "$a"; echo "$b"; echo "$c"; done
+	if [ "$GPU_INDEX" = "all" ]; then
+		nvidia-smi --query-gpu=memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits | awk -F', *' '
+			BEGIN { busiest = 0 }
+			{ total += $1; used += $2; if ($3 + 0 > busiest) busiest = $3 + 0 }
+			END { print total; print used; print busiest }'
+	else
+		nvidia-smi -i "$GPU_INDEX" --query-gpu=memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits | while IFS=', ' read -r a b c; do echo "$a"; echo "$b"; echo "$c"; done
+	fi
 
 elif lsmod | grep amdgpu > /dev/null; then
 	# DRM card numbers don't always start at 0 (the GPU can be card1 with
@@ -38,14 +47,30 @@ elif lsmod | grep amdgpu > /dev/null; then
 	# Nth card that exposes amdgpu's vram counters.
 	card=""
 	i=0
+	total_sum=0
+	used_sum=0
+	busiest=0
 	for d in /sys/class/drm/card[0-9] /sys/class/drm/card[0-9][0-9]; do
 		[ -e "$d/device/mem_info_vram_total" ] || continue
+		if [ "$GPU_INDEX" = "all" ]; then
+			total_sum=$((total_sum + $(cat "$d/device/mem_info_vram_total") / 1024 / 1024))
+			used_sum=$((used_sum + $(cat "$d/device/mem_info_vram_used") / 1024 / 1024))
+			busy=$(cat "$d/device/gpu_busy_percent")
+			[ "$busy" -gt "$busiest" ] && busiest=$busy
+			continue
+		fi
 		if [ "$i" -eq "$GPU_INDEX" ]; then
 			card=${d##*/}
 			break
 		fi
 		i=$((i + 1))
 	done
+	if [ "$GPU_INDEX" = "all" ]; then
+		echo "$total_sum"
+		echo "$used_sum"
+		echo "$busiest"
+		exit 0
+	fi
 	[ -n "$card" ] || card="card$GPU_INDEX"
 
 	total=$(cat "/sys/class/drm/$card/device/mem_info_vram_total")

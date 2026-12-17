@@ -1,9 +1,36 @@
 /* -*- mode: js2; js2-basic-offset: 4; indent-tabs-mode: nil -*- */
 
 import { gettext as _ } from "resource:///org/gnome/shell/extensions/extension.js";
+import GLib from "gi://GLib";
+import Gio from "gi://Gio";
 import { sm_log } from '../utils.js';
-import { check_sensors_async, read_sensor_async } from '../common.js';
+import { check_sensors_async, read_sensor_async, parse_bytearray } from '../common.js';
 import { ElementBase } from '../base.js';
+
+const THERMAL_DIR = '/sys/class/thermal';
+const ACPI_FAN_TYPE = 'Fan';
+const ACPI_FANS_ON_UNIT = 'on';
+
+function find_acpi_fan_state_paths() {
+    const statePaths = [];
+    try {
+        const children = Gio.File.new_for_path(THERMAL_DIR)
+            .enumerate_children('standard::name', Gio.FileQueryInfoFlags.NONE, null);
+        let info;
+        while ((info = children.next_file(null))) {
+            if (!info.get_name().startsWith('cooling_device'))
+                continue;
+            const device = children.get_child(info);
+            const [ok, typeBytes] = GLib.file_get_contents(device.get_child('type').get_path());
+            if (ok && parse_bytearray(typeBytes).trim() === ACPI_FAN_TYPE)
+                statePaths.push(device.get_child('cur_state').get_path());
+        }
+        children.close(null);
+    } catch {
+        // No thermal cooling devices to read.
+    }
+    return statePaths;
+}
 
 const Fan = class SystemMonitor_Fan extends ElementBase {
     static metadata = {
@@ -22,6 +49,7 @@ const Fan = class SystemMonitor_Fan extends ElementBase {
         });
         this._display_error = true;
         this._rpm = 0;
+        this._acpiFanStatePaths = find_acpi_fan_state_paths();
 
         this.item_name = this.sensor_label ? this.sensor_label : _('Fan');
 
@@ -58,8 +86,38 @@ const Fan = class SystemMonitor_Fan extends ElementBase {
                 return;
             }
             this._rpm = value;
+            if (value === 0 && this._acpiFanStatePaths.length > 0) {
+                this._collectAcpiFans(callback);
+                return;
+            }
             callback({metrics: {fan0: this._rpm}});
         }, this._cancellable);
+    }
+
+    // Some laptop firmwares report 0 RPM for fans that are running. ACPI
+    // still tells whether each fan is on, so show that instead of a false 0.
+    _collectAcpiFans(callback) {
+        const total = this._acpiFanStatePaths.length;
+        const states = [];
+        this._acpiFanStatePaths.forEach(sysfsPath => {
+            read_sensor_async({sysfsPath}, state => {
+                states.push(state);
+                if (states.length < total)
+                    return;
+                const on = states.filter(fanState => fanState > 0).length;
+                if (on === 0) {
+                    callback({metrics: {fan0: 0}});
+                    return;
+                }
+                callback({
+                    metrics: {fan0: 0},
+                    display: `${on}/${total}`,
+                    unit: ACPI_FANS_ON_UNIT,
+                    tipVals: [`${on}/${total}`],
+                    tipUnits: [ACPI_FANS_ON_UNIT],
+                });
+            }, this._cancellable);
+        });
     }
 }
 

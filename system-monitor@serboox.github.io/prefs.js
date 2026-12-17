@@ -229,16 +229,20 @@ function getDiskDevices() {
 function getGpuDevices(callback) {
     try {
         let proc = new Gio.Subprocess({
-            argv: ['nvidia-smi', '--query-gpu=count', '--format=csv,noheader'],
+            argv: ['nvidia-smi', '--query-gpu=pci.bus_id,name', '--format=csv,noheader'],
             flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE,
         });
         proc.init(null);
         proc.communicate_utf8_async(null, null, (p, result) => {
             try {
                 let [, stdout] = p.communicate_utf8_finish(result);
-                let count = parseInt(stdout.trim(), 10);
-                if (!isNaN(count) && count > 0) {
-                    callback(Array.from({length: count}, (_v, i) => i.toString()));
+                const gpus = stdout.split('\n')
+                    .filter(line => line.trim() !== '')
+                    .map(line => line.split(',').map(field => field.trim()));
+                if (gpus.length > 0) {
+                    // Bus ids stay valid when a hot-plugged GPU shifts the indexes.
+                    callback(['all', ...gpus.map(([busId]) => busId)],
+                        [_('All GPUs'), ...gpus.map(([busId, name]) => `${name} (${busId.replace(/^[0-9a-f]+:/i, '')})`)]);
                     return;
                 }
             } catch {
@@ -265,7 +269,7 @@ function getDrmGpuDevices() {
         }
         enumerator.close(null);
         if (count > 0)
-            return Array.from({length: count}, (_v, i) => i.toString());
+            return ['all', ...Array.from({length: count}, (_v, i) => i.toString())];
     } catch {
         // fall through
     }
@@ -818,14 +822,14 @@ const SMMonitorsPage = GObject.registerClass({
             deviceRow.model = new Gtk.StringList();
             deviceRow.subtitle = _('Detecting devices…');
             addBtn.sensitive = false;
-            detectDevices(type, devices => {
+            detectDevices(type, (devices, labels = devices) => {
                 // Dropped if the dialog is gone or the user switched type.
                 if (dialogClosed || MONITOR_TYPES[typeRow.selected] !== type) {
                     return;
                 }
                 currentDevices = devices;
                 let model = new Gtk.StringList();
-                devices.forEach(d => model.append(d));
+                labels.forEach(label => model.append(label));
                 deviceRow.model = model;
                 deviceRow.selected = 0;
                 // E.g. thermal/fan on a machine with no readable sensors;

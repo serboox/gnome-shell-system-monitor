@@ -5,6 +5,9 @@ import Gio from "gi://Gio";
 import { ElementBase } from '../base.js';
 import { is_cancelled_error } from '../common.js';
 
+const GPU_INDEX_PATTERN = /^\d+$/;
+const PCI_BUS_ID_PATTERN = /^[0-9a-f]+:([0-9a-f]{2}:[0-9a-f]{2}\.\d)$/i;
+
 const Gpu = class SystemMonitor_Gpu extends ElementBase {
     static metadata = {
         name: 'GPU',
@@ -24,9 +27,16 @@ const Gpu = class SystemMonitor_Gpu extends ElementBase {
         this._total = 0;
         this._percentage = 0;
 
-        this.item_name = _('GPU') + (this.gpu_index !== '0' ? ' ' + this.gpu_index : '');
-        if (this.gpu_index !== '0')
+        this.item_name = _('GPU') + this._menuSuffix();
+        if (GPU_INDEX_PATTERN.test(this.gpu_index) && this.gpu_index !== '0')
             this.label.text = _('gpu') + this.gpu_index;
+    }
+
+    _menuSuffix() {
+        if (this.gpu_index === 'all' || this.gpu_index === '0')
+            return '';
+        const pciMatch = PCI_BUS_ID_PATTERN.exec(this.gpu_index);
+        return ' ' + (pciMatch ? pciMatch[1] : this.gpu_index);
     }
 
     collectAsync(callback) {
