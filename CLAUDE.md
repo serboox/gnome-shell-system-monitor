@@ -205,6 +205,7 @@ All extension source files are in `system-monitor@serboox.github.io/`:
 - **`common.js`**: Shared utilities (`parse_bytearray()`, `check_sensors()`)
 - **`utils.js`**: Logging (`sm_log()`)
 - **`migration.js`**: Settings schema migration (v0 → v1 → v2)
+- **`processes.js`**: Expandable top-processes and GPU-load sections in the panel menu
   - v1→v2: converts per-widget GSettings keys into JSON `monitors` array
 
 ### Settings and Schemas
