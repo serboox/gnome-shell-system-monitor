@@ -207,7 +207,63 @@
     padding: 1px 2px 1px 7px;
 }
 
-.sm-process-output {
-    font-family: monospace;
-    font-size: 0.8em;
+.sm-info {
+    padding: 2px 0 4px 0;
+    spacing: 14px;
 }
+
+.sm-info-columns {
+    spacing: 40px;
+}
+
+.sm-info-card {
+    spacing: 3px;
+}
+
+.sm-info-title {
+    font-size: 0.8em;
+    font-weight: bold;
+    opacity: 0.55;
+    padding-bottom: 2px;
+}
+
+.sm-info-name {
+    padding-right: 12px;
+}
+
+.sm-info-value {
+    font-family: monospace;
+    text-align: right;
+    min-width: 70px;
+}
+
+.sm-info-gpu-row {
+    spacing: 12px;
+}
+
+.sm-info-gpu-name {
+    min-width: 170px;
+}
+
+.sm-info-gpu-memory {
+    min-width: 130px;
+}
+
+.sm-info-bar-track {
+    width: 140px;
+    height: 6px;
+    border-radius: 3px;
+    background-color: rgba(255, 255, 255, 0.14);
+}
+
+.sm-info-bar-fill {
+    height: 6px;
+    border-radius: 3px;
+}
+
+.sm-level-ok { background-color: #00b35b; }
+.sm-level-warn { background-color: #e5a50a; }
+.sm-level-hot { background-color: #e01b24; }
+
+.sm-value-warn { color: #e5a50a; }
+.sm-value-hot { color: #ff7b63; }

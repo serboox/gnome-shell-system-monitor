@@ -1,8 +1,9 @@
 import { gettext as _ } from "resource:///org/gnome/shell/extensions/extension.js";
+import Clutter from "gi://Clutter";
 import Gio from "gi://Gio";
 import GLib from "gi://GLib";
+import Pango from "gi://Pango";
 import St from "gi://St";
-import Clutter from "gi://Clutter";
 
 import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 
@@ -10,90 +11,226 @@ import { is_cancelled_error, source_remove_if_alive } from './common.js';
 import { sm_log } from './utils.js';
 
 const REFRESH_SECONDS = 5;
-const TOP_PROCESS_LINES = 10;
-const MAX_LINE_CHARS = 110;
+const TOP_ROWS = 5;
+const TOP_SAMPLE_SECONDS = '1';
+const MENU_POSITION_AFTER_STATS = 1;
 
-const PS_COLUMNS = 'pid,%cpu,%mem,user:12,comm,args';
-const GPU_QUERY_FIELDS = 'index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw';
-const GPU_COLUMN_TITLES = ['#', 'GPU', 'Load %', 'Memory MiB', 'Temp C', 'Power W'];
-const GPU_COLUMN_GAP = '  ';
+const WARN_PERCENT = 50;
+const HOT_PERCENT = 80;
+const WARN_TEMPERATURE = 70;
+const HOT_TEMPERATURE = 85;
+const BAR_WIDTH_PX = 140;
 
-function truncate_line(line) {
-    return line.length > MAX_LINE_CHARS ? line.substring(0, MAX_LINE_CHARS - 1) + '…' : line;
-}
+const TOP_COLUMNS = {cpu: 8, mem: 9, res: 5, name: 11};
+const KIB_PER_UNIT = {'': 1, k: 1, m: 1024, g: 1024 ** 2, t: 1024 ** 3, p: 1024 ** 4};
+const IGNORED_COMMANDS = new Set(['top']);
 
-function format_top_processes(output) {
-    const lines = output.split('\n').filter(line => line.trim() !== '');
-    // The first line is the column header, kept on top of the process lines.
-    return lines.slice(0, TOP_PROCESS_LINES + 1).map(truncate_line).join('\n');
-}
-
-function format_gpu_table(output) {
-    const rows = output.split('\n')
-        .filter(line => line.trim() !== '')
-        .map(line => line.split(',').map(field => field.trim()));
-    if (rows.length === 0)
-        return '';
-
-    const table = rows.map(([index, name, load, memUsed, memTotal, temp, power]) => [
-        index, name, load, `${memUsed} / ${memTotal}`, temp, power,
-    ]);
-    table.unshift(GPU_COLUMN_TITLES);
-    const widths = GPU_COLUMN_TITLES.map((_title, col) => Math.max(...table.map(row => String(row[col]).length)));
-    return table
-        .map(row => row.map((cell, col) => String(cell).padEnd(widths[col])).join(GPU_COLUMN_GAP).trimEnd())
-        .join('\n');
-}
-
-const SECTIONS = [
-    {
-        title: () => _('Top processes by CPU'),
-        argv: ['ps', '-eo', PS_COLUMNS, '--sort=-%cpu'],
-        format: format_top_processes,
-    },
-    {
-        title: () => _('Top processes by memory'),
-        argv: ['ps', '-eo', PS_COLUMNS, '--sort=-%mem'],
-        format: format_top_processes,
-    },
-    {
-        title: () => _('GPU load'),
-        argv: ['nvidia-smi', `--query-gpu=${GPU_QUERY_FIELDS}`, '--format=csv,noheader,nounits'],
-        format: format_gpu_table,
-    },
+const TOP_ARGV = ['top', '-b', '-n', '2', '-d', TOP_SAMPLE_SECONDS, '-w', '512'];
+const GPU_ARGV = [
+    'nvidia-smi',
+    '--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw',
+    '--format=csv,noheader,nounits',
 ];
 
-// One expandable menu section. It polls only while it is expanded, so a
-// collapsed section costs nothing and nvidia-smi never wakes a sleeping GPU
-// unless the user asked to see it.
-class ProcessSection {
-    constructor(definition, parentMenu) {
-        this._definition = definition;
+function parse_size_kib(token) {
+    const match = /^([\d.]+)([kmgtp]?)$/i.exec(token);
+    return match ? parseFloat(match[1]) * KIB_PER_UNIT[match[2].toLowerCase()] : 0;
+}
+
+// Processes of one program (dozens of browser helpers) are summed into one row.
+function parse_top(output) {
+    const lastSample = output.split(/^top - /m).pop();
+    const lines = lastSample.split('\n');
+    const header = lines.findIndex(line => /^\s*PID\s/.test(line));
+    if (header < 0)
+        return [];
+
+    const groups = new Map();
+    for (const line of lines.slice(header + 1)) {
+        const tokens = line.trim().split(/\s+/);
+        if (tokens.length <= TOP_COLUMNS.name)
+            continue;
+        const name = tokens.slice(TOP_COLUMNS.name).join(' ');
+        if (IGNORED_COMMANDS.has(name))
+            continue;
+        const group = groups.get(name) ?? {name, count: 0, cpu: 0, mem: 0, residentKib: 0};
+        group.count++;
+        group.cpu += parseFloat(tokens[TOP_COLUMNS.cpu]) || 0;
+        group.mem += parseFloat(tokens[TOP_COLUMNS.mem]) || 0;
+        group.residentKib += parse_size_kib(tokens[TOP_COLUMNS.res]);
+        groups.set(name, group);
+    }
+    return [...groups.values()];
+}
+
+function parse_gpus(output) {
+    return output.split('\n')
+        .filter(line => line.trim() !== '')
+        .map(line => {
+            const [name, load, memUsed, memTotal, temperature, power] = line.split(',').map(field => field.trim());
+            return {
+                name: name.replace(/^NVIDIA\s+(GeForce\s+)?/i, ''),
+                load: parseFloat(load) || 0,
+                memUsedMib: parseFloat(memUsed) || 0,
+                memTotalMib: parseFloat(memTotal) || 0,
+                temperature: parseFloat(temperature) || 0,
+                power: parseFloat(power) || 0,
+            };
+        });
+}
+
+function format_percent(value) {
+    return `${value >= 100 ? value.toFixed(0) : value.toFixed(1)} %`;
+}
+
+function format_memory_kib(kib) {
+    return kib >= 1024 ** 2 ? `${(kib / 1024 ** 2).toFixed(1)} GiB` : `${Math.round(kib / 1024)} MiB`;
+}
+
+function format_memory_mib(mib) {
+    return mib >= 1024 ? `${(mib / 1024).toFixed(1)} GiB` : `${Math.round(mib)} MiB`;
+}
+
+function level_for(value, warn, hot) {
+    if (value >= hot)
+        return 'hot';
+    return value >= warn ? 'warn' : 'ok';
+}
+
+function make_label(text, ...styleClasses) {
+    const label = new St.Label({
+        text,
+        style_class: styleClasses.join(' '),
+        y_align: Clutter.ActorAlign.CENTER,
+    });
+    label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+    return label;
+}
+
+function set_level(actor, prefix, level) {
+    for (const candidate of ['ok', 'warn', 'hot'])
+        actor.remove_style_class_name(`${prefix}-${candidate}`);
+    actor.add_style_class_name(`${prefix}-${level}`);
+}
+
+function run_async(argv, cancellable, callback) {
+    try {
+        const launcher = new Gio.SubprocessLauncher({flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE});
+        launcher.setenv('LC_ALL', 'C', true);
+        const proc = launcher.spawnv(argv);
+        proc.communicate_utf8_async(null, cancellable, (p, result) => {
+            try {
+                const [, stdout] = p.communicate_utf8_finish(result);
+                callback(stdout);
+            } catch (e) {
+                if (!is_cancelled_error(e)) {
+                    sm_log(`${argv[0]} failed: ${e.message}`, 'warn');
+                    callback(null);
+                }
+            }
+        });
+    } catch (e) {
+        sm_log(`Cannot run ${argv[0]}: ${e.message}`, 'warn');
+        callback(null);
+    }
+}
+
+class TopList {
+    constructor(title) {
+        this.actor = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'sm-info-card'});
+        this.actor.add_child(make_label(title, 'sm-info-title'));
+        this._rows = [];
+        for (let i = 0; i < TOP_ROWS; i++) {
+            const row = new St.BoxLayout({x_expand: true});
+            const name = make_label('', 'sm-info-name');
+            name.x_expand = true;
+            const value = make_label('', 'sm-info-value');
+            row.add_child(name);
+            row.add_child(value);
+            this.actor.add_child(row);
+            this._rows.push({row, name, value});
+        }
+    }
+
+    update(entries) {
+        this._rows.forEach((slot, i) => {
+            const entry = entries[i];
+            slot.row.visible = entry !== undefined;
+            if (!entry)
+                return;
+            slot.name.text = entry.name;
+            slot.value.text = entry.value;
+            set_level(slot.value, 'sm-value', entry.level);
+        });
+    }
+}
+
+class GpuRow {
+    constructor() {
+        this.actor = new St.BoxLayout({x_expand: true, style_class: 'sm-info-gpu-row'});
+        this._name = make_label('', 'sm-info-name', 'sm-info-gpu-name');
+        this._track = new St.Bin({style_class: 'sm-info-bar-track', y_align: Clutter.ActorAlign.CENTER});
+        this._fill = new St.Widget({style_class: 'sm-info-bar-fill'});
+        this._track.set_child(this._fill);
+        this._load = make_label('', 'sm-info-value');
+        this._memory = make_label('', 'sm-info-value', 'sm-info-gpu-memory');
+        this._temperature = make_label('', 'sm-info-value');
+        this._power = make_label('', 'sm-info-value');
+        for (const child of [this._name, this._track, this._load, this._memory, this._temperature, this._power])
+            this.actor.add_child(child);
+    }
+
+    update(gpu) {
+        const level = level_for(gpu.load, WARN_PERCENT, HOT_PERCENT);
+        this._name.text = gpu.name;
+        this._fill.style = `width: ${Math.round(gpu.load / 100 * BAR_WIDTH_PX)}px;`;
+        set_level(this._fill, 'sm-level', level);
+        this._load.text = `${Math.round(gpu.load)} %`;
+        set_level(this._load, 'sm-value', level);
+        this._memory.text = `${format_memory_mib(gpu.memUsedMib)} / ${format_memory_mib(gpu.memTotalMib)}`;
+        this._temperature.text = `${Math.round(gpu.temperature)} °C`;
+        set_level(this._temperature, 'sm-value', level_for(gpu.temperature, WARN_TEMPERATURE, HOT_TEMPERATURE));
+        this._power.text = `${Math.round(gpu.power)} W`;
+    }
+}
+
+// Always-visible block under the stats table, set off by a rule: busiest programs by CPU and
+// memory, and the load of every GPU. It refreshes only while the menu is open.
+export class TopInfo {
+    constructor(menu) {
+        this._menu = menu;
         this._cancellable = null;
         this._timeoutId = null;
-        this._running = false;
+        this._topRunning = false;
+        this._gpuRunning = false;
+        this._gpuRows = [];
+        this._hasNvidia = GLib.find_program_in_path(GPU_ARGV[0]) !== null;
 
-        this.item = new PopupMenu.PopupSubMenuMenuItem(definition.title());
-        this._label = new St.Label({
-            style_class: 'sm-process-output',
-            text: '',
-            x_align: Clutter.ActorAlign.START,
-        });
-        const body = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
-        body.actor.add_child(this._label);
-        this.item.menu.addMenuItem(body);
+        this._cpuList = new TopList(_('CPU'));
+        this._memoryList = new TopList(_('Memory'));
+        const columns = new St.BoxLayout({x_expand: true, style_class: 'sm-info-columns'});
+        columns.add_child(this._cpuList.actor);
+        columns.add_child(this._memoryList.actor);
 
-        this.item.menu.connectObject('open-state-changed', (_menu, isOpen) => {
+        this._gpuBox = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'sm-info-card', visible: false});
+        this._gpuBox.add_child(make_label(_('GPU'), 'sm-info-title'));
+
+        const root = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'sm-info'});
+        root.add_child(columns);
+        root.add_child(this._gpuBox);
+
+        this.item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
+        this.item.actor.add_child(root);
+        this._separator = new PopupMenu.PopupSeparatorMenuItem();
+        menu.addMenuItem(this._separator, MENU_POSITION_AFTER_STATS);
+        menu.addMenuItem(this.item, MENU_POSITION_AFTER_STATS + 1);
+
+        menu.connectObject('open-state-changed', (_menu, isOpen) => {
             if (isOpen)
                 this._start();
             else
                 this._stop();
         }, this);
-        parentMenu.connectObject('open-state-changed', (_menu, isOpen) => {
-            if (!isOpen)
-                this._stop();
-        }, this);
-        this._parentMenu = parentMenu;
     }
 
     _start() {
@@ -113,62 +250,66 @@ class ProcessSection {
             this._cancellable.cancel();
             this._cancellable = null;
         }
-        this._running = false;
+        this._topRunning = false;
+        this._gpuRunning = false;
     }
 
     _refresh() {
-        if (this._running || !this._cancellable)
+        if (!this._cancellable)
             return;
-        this._running = true;
         const cancellable = this._cancellable;
-        try {
-            const proc = new Gio.Subprocess({
-                argv: this._definition.argv,
-                flags: Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_MERGE,
-            });
-            proc.init(cancellable);
-            proc.communicate_utf8_async(null, cancellable, (p, result) => {
-                let output = null;
-                try {
-                    [, output] = p.communicate_utf8_finish(result);
-                } catch (e) {
-                    if (is_cancelled_error(e))
-                        return;
-                    sm_log(`${this._definition.argv[0]} failed: ${e.message}`, 'warn');
-                }
-                this._running = false;
+        if (!this._topRunning) {
+            this._topRunning = true;
+            run_async(TOP_ARGV, cancellable, output => {
+                this._topRunning = false;
                 if (output !== null)
-                    this._label.text = this._definition.format(output);
+                    this._showTop(parse_top(output));
             });
-        } catch (e) {
-            this._running = false;
-            sm_log(`Cannot run ${this._definition.argv[0]}: ${e.message}`, 'warn');
         }
+        if (this._hasNvidia && !this._gpuRunning) {
+            this._gpuRunning = true;
+            run_async(GPU_ARGV, cancellable, output => {
+                this._gpuRunning = false;
+                if (output !== null)
+                    this._showGpus(parse_gpus(output));
+            });
+        }
+    }
+
+    _showTop(groups) {
+        const label = group => (group.count > 1 ? `${group.name} \u00d7${group.count}` : group.name);
+        const byCpu = [...groups].sort((a, b) => b.cpu - a.cpu).slice(0, TOP_ROWS);
+        const byMemory = [...groups].sort((a, b) => b.residentKib - a.residentKib).slice(0, TOP_ROWS);
+        this._cpuList.update(byCpu.map(group => ({
+            name: label(group),
+            value: format_percent(group.cpu),
+            level: level_for(group.cpu, WARN_PERCENT, HOT_PERCENT),
+        })));
+        this._memoryList.update(byMemory.map(group => ({
+            name: label(group),
+            value: format_memory_kib(group.residentKib),
+            level: 'ok',
+        })));
+    }
+
+    _showGpus(gpus) {
+        if (gpus.length !== this._gpuRows.length) {
+            for (const row of this._gpuRows)
+                row.actor.destroy();
+            this._gpuRows = gpus.map(() => {
+                const row = new GpuRow();
+                this._gpuBox.add_child(row.actor);
+                return row;
+            });
+        }
+        gpus.forEach((gpu, i) => this._gpuRows[i].update(gpu));
+        this._gpuBox.visible = gpus.length > 0;
     }
 
     destroy() {
         this._stop();
-        this._parentMenu.disconnectObject(this);
-        this.item.menu.disconnectObject(this);
+        this._menu.disconnectObject(this);
         this.item.destroy();
-    }
-}
-
-export class ProcessSections {
-    constructor(parentMenu) {
-        this._sections = [];
-        for (const definition of SECTIONS) {
-            if (!GLib.find_program_in_path(definition.argv[0]))
-                continue;
-            const section = new ProcessSection(definition, parentMenu);
-            parentMenu.addMenuItem(section.item);
-            this._sections.push(section);
-        }
-    }
-
-    destroy() {
-        for (const section of this._sections)
-            section.destroy();
-        this._sections = [];
+        this._separator.destroy();
     }
 }

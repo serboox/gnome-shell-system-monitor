@@ -35,7 +35,7 @@ import { migrateSettings } from './migration.js';
 import { color_from_string, smStyleManager, build_menu_info } from './base.js';
 import { source_remove_if_alive, source_is_alive } from './common.js';
 import { smMountsMonitor, Bar, Pie } from './mounts.js';
-import { ProcessSections } from './processes.js';
+import { TopInfo } from './processes.js';
 import { Battery } from './widgets/battery.js';
 import { Cpu } from './widgets/cpu.js';
 import { Disk } from './widgets/disk.js';
@@ -311,6 +311,8 @@ export default class SystemMonitorExtension extends Extension {
 
         build_menu_info(this);
 
+        this._topInfo = new TopInfo(tray.menu);
+
         tray.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
         let pie_item = this.__sm.pie;
@@ -322,10 +324,6 @@ export default class SystemMonitorExtension extends Extension {
         tray.menu.addMenuItem(bar_item.menu_item);
 
         change_usage(this);
-
-        tray.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
-
-        this._processSections = new ProcessSections(tray.menu);
 
         tray.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 
@@ -470,8 +468,8 @@ export default class SystemMonitorExtension extends Extension {
         }
 
         this.__sm.tray.menu.disconnectObject(this);
-        this._processSections.destroy();
-        this._processSections = null;
+        this._topInfo.destroy();
+        this._topInfo = null;
         for (let elt of this.__sm.widgetMap.values()) {
             elt.destroy();
         }
