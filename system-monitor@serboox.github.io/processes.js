@@ -199,13 +199,13 @@ class GpuRow {
     constructor() {
         this.actor = new St.BoxLayout({x_expand: true, style_class: 'sm-info-gpu-row'});
         this._name = make_label('', 'sm-info-name', 'sm-info-gpu-name');
-        this._track = new St.Bin({style_class: 'sm-info-bar-track', y_align: Clutter.ActorAlign.CENTER});
+        this._track = new St.BoxLayout({style_class: 'sm-info-bar-track', y_align: Clutter.ActorAlign.CENTER});
         this._fill = new St.Widget({style_class: 'sm-info-bar-fill'});
-        this._track.set_child(this._fill);
-        this._load = make_label('', 'sm-info-value');
+        this._track.add_child(this._fill);
+        this._load = make_label('', 'sm-info-value', 'sm-info-gpu-load');
         this._memory = make_label('', 'sm-info-value', 'sm-info-gpu-memory');
-        this._temperature = make_label('', 'sm-info-value');
-        this._power = make_label('', 'sm-info-value');
+        this._temperature = make_label('', 'sm-info-value', 'sm-info-gpu-temperature');
+        this._power = make_label('', 'sm-info-value', 'sm-info-gpu-power');
         for (const child of [this._name, this._track, this._load, this._memory, this._temperature, this._power])
             this.actor.add_child(child);
     }
@@ -239,6 +239,7 @@ export class TopInfo {
         this._cpuList = new TopList(_('CPU'));
         this._memoryList = new TopList(_('Memory'));
         const columns = new St.BoxLayout({x_expand: true, style_class: 'sm-info-columns'});
+        columns.layout_manager.homogeneous = true;
         columns.add_child(this._cpuList.actor);
         columns.add_child(this._memoryList.actor);
 
