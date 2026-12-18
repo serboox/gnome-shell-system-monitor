@@ -20,8 +20,9 @@ const HOT_PERCENT = 80;
 const WARN_TEMPERATURE = 70;
 const HOT_TEMPERATURE = 85;
 const BAR_WIDTH_PX = 140;
+const COPIED_FLASH_MS = 900;
 
-const TOP_COLUMNS = {cpu: 8, mem: 9, res: 5, name: 11};
+const TOP_COLUMNS = {pid: 0, cpu: 8, res: 5, name: 11};
 const KIB_PER_UNIT = {'': 1, k: 1, m: 1024, g: 1024 ** 2, t: 1024 ** 3, p: 1024 ** 4};
 const IGNORED_COMMANDS = new Set(['top']);
 
@@ -37,7 +38,6 @@ function parse_size_kib(token) {
     return match ? parseFloat(match[1]) * KIB_PER_UNIT[match[2].toLowerCase()] : 0;
 }
 
-// Processes of one program (dozens of browser helpers) are summed into one row.
 function parse_top(output) {
     const lastSample = output.split(/^top - /m).pop();
     const lines = lastSample.split('\n');
@@ -45,7 +45,7 @@ function parse_top(output) {
     if (header < 0)
         return [];
 
-    const groups = new Map();
+    const processes = [];
     for (const line of lines.slice(header + 1)) {
         const tokens = line.trim().split(/\s+/);
         if (tokens.length <= TOP_COLUMNS.name)
@@ -53,14 +53,14 @@ function parse_top(output) {
         const name = tokens.slice(TOP_COLUMNS.name).join(' ');
         if (IGNORED_COMMANDS.has(name))
             continue;
-        const group = groups.get(name) ?? {name, count: 0, cpu: 0, mem: 0, residentKib: 0};
-        group.count++;
-        group.cpu += parseFloat(tokens[TOP_COLUMNS.cpu]) || 0;
-        group.mem += parseFloat(tokens[TOP_COLUMNS.mem]) || 0;
-        group.residentKib += parse_size_kib(tokens[TOP_COLUMNS.res]);
-        groups.set(name, group);
+        processes.push({
+            pid: tokens[TOP_COLUMNS.pid],
+            name,
+            cpu: parseFloat(tokens[TOP_COLUMNS.cpu]) || 0,
+            residentKib: parse_size_kib(tokens[TOP_COLUMNS.res]),
+        });
     }
-    return [...groups.values()];
+    return processes;
 }
 
 function parse_gpus(output) {
@@ -139,29 +139,59 @@ class TopList {
     constructor(title) {
         this.actor = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'sm-info-card'});
         this.actor.add_child(make_label(title, 'sm-info-title'));
+        this._flashId = null;
         this._rows = [];
         for (let i = 0; i < TOP_ROWS; i++) {
+            const button = new St.Button({
+                style_class: 'sm-info-row',
+                x_expand: true,
+                can_focus: true,
+                track_hover: true,
+            });
             const row = new St.BoxLayout({x_expand: true});
+            const pid = make_label('', 'sm-info-pid');
             const name = make_label('', 'sm-info-name');
             name.x_expand = true;
             const value = make_label('', 'sm-info-value');
-            row.add_child(name);
-            row.add_child(value);
-            this.actor.add_child(row);
-            this._rows.push({row, name, value});
+            for (const child of [pid, name, value])
+                row.add_child(child);
+            button.set_child(row);
+            this.actor.add_child(button);
+            const slot = {button, pid, name, value, pidText: ''};
+            button.connect('clicked', () => this._copyPid(slot));
+            this._rows.push(slot);
         }
+    }
+
+    _copyPid(slot) {
+        St.Clipboard.get_default().set_text(St.ClipboardType.CLIPBOARD, slot.pidText);
+        slot.pid.add_style_class_name('sm-info-copied');
+        source_remove_if_alive(this._flashId);
+        this._flashId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, COPIED_FLASH_MS, () => {
+            this._flashId = null;
+            for (const row of this._rows)
+                row.pid.remove_style_class_name('sm-info-copied');
+            return GLib.SOURCE_REMOVE;
+        });
     }
 
     update(entries) {
         this._rows.forEach((slot, i) => {
             const entry = entries[i];
-            slot.row.visible = entry !== undefined;
+            slot.button.visible = entry !== undefined;
             if (!entry)
                 return;
+            slot.pidText = entry.pid;
+            slot.pid.text = entry.pid;
             slot.name.text = entry.name;
             slot.value.text = entry.value;
             set_level(slot.value, 'sm-value', entry.level);
         });
+    }
+
+    destroy() {
+        source_remove_if_alive(this._flashId);
+        this._flashId = null;
     }
 }
 
@@ -194,7 +224,7 @@ class GpuRow {
     }
 }
 
-// Always-visible block under the stats table, set off by a rule: busiest programs by CPU and
+// Always-visible block under the stats table, set off by a rule: busiest processes by CPU and
 // memory, and the load of every GPU. It refreshes only while the menu is open.
 export class TopInfo {
     constructor(menu) {
@@ -276,18 +306,19 @@ export class TopInfo {
         }
     }
 
-    _showTop(groups) {
-        const label = group => (group.count > 1 ? `${group.name} \u00d7${group.count}` : group.name);
-        const byCpu = [...groups].sort((a, b) => b.cpu - a.cpu).slice(0, TOP_ROWS);
-        const byMemory = [...groups].sort((a, b) => b.residentKib - a.residentKib).slice(0, TOP_ROWS);
-        this._cpuList.update(byCpu.map(group => ({
-            name: label(group),
-            value: format_percent(group.cpu),
-            level: level_for(group.cpu, WARN_PERCENT, HOT_PERCENT),
+    _showTop(processes) {
+        const byCpu = [...processes].sort((a, b) => b.cpu - a.cpu).slice(0, TOP_ROWS);
+        const byMemory = [...processes].sort((a, b) => b.residentKib - a.residentKib).slice(0, TOP_ROWS);
+        this._cpuList.update(byCpu.map(process => ({
+            pid: process.pid,
+            name: process.name,
+            value: format_percent(process.cpu),
+            level: level_for(process.cpu, WARN_PERCENT, HOT_PERCENT),
         })));
-        this._memoryList.update(byMemory.map(group => ({
-            name: label(group),
-            value: format_memory_kib(group.residentKib),
+        this._memoryList.update(byMemory.map(process => ({
+            pid: process.pid,
+            name: process.name,
+            value: format_memory_kib(process.residentKib),
             level: 'ok',
         })));
     }
@@ -308,6 +339,8 @@ export class TopInfo {
 
     destroy() {
         this._stop();
+        this._cpuList.destroy();
+        this._memoryList.destroy();
         this._menu.disconnectObject(this);
         this.item.destroy();
         this._separator.destroy();

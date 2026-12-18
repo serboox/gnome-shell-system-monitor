@@ -224,11 +224,35 @@
     font-size: 0.8em;
     font-weight: bold;
     opacity: 0.55;
-    padding-bottom: 2px;
+    padding: 0 0 2px 6px;
 }
 
 .sm-info-name {
     padding-right: 12px;
+}
+
+.sm-info-row {
+    border-radius: 6px;
+    padding: 1px 6px;
+}
+
+.sm-info-row:hover,
+.sm-info-row:focus {
+    background-color: rgba(255, 255, 255, 0.09);
+}
+
+.sm-info-pid {
+    font-family: monospace;
+    text-align: right;
+    min-width: 58px;
+    padding-right: 14px;
+    opacity: 0.6;
+}
+
+.sm-info-pid.sm-info-copied {
+    color: #62a0ea;
+    font-weight: bold;
+    opacity: 1;
 }
 
 .sm-info-value {
