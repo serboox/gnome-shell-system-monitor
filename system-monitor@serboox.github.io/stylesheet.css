@@ -304,3 +304,34 @@
 
 .sm-value-warn { color: #e5a50a; }
 .sm-value-hot { color: #ff7b63; }
+
+.sm-info-fans-header {
+    border-radius: 6px;
+    padding: 1px 6px;
+}
+
+.sm-info-fans-header:hover,
+.sm-info-fans-header:focus {
+    background-color: rgba(255, 255, 255, 0.09);
+}
+
+.sm-info-fans-arrow {
+    width: 16px;
+    opacity: 0.55;
+}
+
+.sm-info-fans-body {
+    padding: 2px 0 0 22px;
+}
+
+.sm-info-fan-row {
+    spacing: 12px;
+}
+
+.sm-info-fan-value {
+    width: 90px;
+}
+
+.sm-info-unavailable {
+    opacity: 0.45;
+}

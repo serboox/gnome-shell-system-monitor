@@ -8,6 +8,7 @@ import St from "gi://St";
 import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 
 import { is_cancelled_error, source_remove_if_alive } from './common.js';
+import { FanPanel } from './fans.js';
 import { sm_log } from './utils.js';
 
 const REFRESH_SECONDS = 5;
@@ -30,7 +31,7 @@ const IGNORED_COMMANDS = new Set(['top']);
 const TOP_ARGV = ['top', '-b', '-n', '2', '-d', TOP_SAMPLE_SECONDS, '-w', '512'];
 const GPU_ARGV = [
     'nvidia-smi',
-    '--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw',
+    '--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,fan.speed',
     '--format=csv,noheader,nounits',
 ];
 
@@ -68,7 +69,7 @@ function parse_gpus(output) {
     return output.split('\n')
         .filter(line => line.trim() !== '')
         .map(line => {
-            const [name, load, memUsed, memTotal, temperature, power] = line.split(',').map(field => field.trim());
+            const [name, load, memUsed, memTotal, temperature, power, fan] = line.split(',').map(field => field.trim());
             return {
                 name: name.replace(/^NVIDIA\s+(GeForce\s+)?/i, ''),
                 load: parseFloat(load) || 0,
@@ -76,6 +77,7 @@ function parse_gpus(output) {
                 memTotalMib: parseFloat(memTotal) || 0,
                 temperature: parseFloat(temperature) || 0,
                 power: parseFloat(power) || 0,
+                fan: Number.isFinite(parseFloat(fan)) ? parseFloat(fan) : null,
             };
         });
 }
@@ -253,6 +255,8 @@ export class TopInfo {
         const root = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'sm-info'});
         root.add_child(columns);
         root.add_child(this._gpuBox);
+        this._fanPanel = new FanPanel();
+        root.add_child(this._fanPanel.actor);
 
         this.item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
         this.item.actor.add_child(root);
@@ -296,6 +300,7 @@ export class TopInfo {
     _refresh() {
         const cancellable = this._cancellable;
         this._lastRefreshUs = GLib.get_monotonic_time();
+        this._fanPanel.refresh();
         if (!this._topRunning) {
             this._topRunning = true;
             run_async(TOP_ARGV, cancellable, output => {
@@ -343,6 +348,7 @@ export class TopInfo {
         }
         gpus.forEach((gpu, i) => this._gpuRows[i].update(gpu));
         this._gpuBox.visible = gpus.length > 0;
+        this._fanPanel.set_gpus(gpus);
     }
 
     destroy() {
