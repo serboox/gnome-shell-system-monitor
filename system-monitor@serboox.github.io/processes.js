@@ -11,6 +11,7 @@ import { is_cancelled_error, source_remove_if_alive } from './common.js';
 import { sm_log } from './utils.js';
 
 const REFRESH_SECONDS = 5;
+const MIN_PREFETCH_INTERVAL_SECONDS = 3;
 const TOP_ROWS = 5;
 const TOP_SAMPLE_SECONDS = '1';
 const MENU_POSITION_AFTER_STATS = 1;
@@ -225,12 +226,15 @@ class GpuRow {
 }
 
 // Always-visible block under the stats table, set off by a rule: busiest processes by CPU and
-// memory, and the load of every GPU. It refreshes only while the menu is open.
+// memory, and the load of every GPU. It refreshes every few seconds while the menu is open. The
+// first sample is taken at startup and another when the pointer reaches the panel button, and the
+// previous values stay on screen until new ones arrive, so the block is never empty on open.
 export class TopInfo {
     constructor(menu) {
         this._menu = menu;
-        this._cancellable = null;
+        this._cancellable = new Gio.Cancellable();
         this._timeoutId = null;
+        this._lastRefreshUs = 0;
         this._topRunning = false;
         this._gpuRunning = false;
         this._gpuRows = [];
@@ -262,12 +266,16 @@ export class TopInfo {
             else
                 this._stop();
         }, this);
+        menu.sourceActor?.connectObject('enter-event', () => {
+            this._refreshIfStale();
+            return Clutter.EVENT_PROPAGATE;
+        }, this);
+        this._refresh();
     }
 
     _start() {
         this._stop();
-        this._cancellable = new Gio.Cancellable();
-        this._refresh();
+        this._refreshIfStale();
         this._timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, REFRESH_SECONDS, () => {
             this._refresh();
             return GLib.SOURCE_CONTINUE;
@@ -277,18 +285,17 @@ export class TopInfo {
     _stop() {
         source_remove_if_alive(this._timeoutId);
         this._timeoutId = null;
-        if (this._cancellable) {
-            this._cancellable.cancel();
-            this._cancellable = null;
-        }
-        this._topRunning = false;
-        this._gpuRunning = false;
+    }
+
+    _refreshIfStale() {
+        const ageUs = GLib.get_monotonic_time() - this._lastRefreshUs;
+        if (ageUs >= MIN_PREFETCH_INTERVAL_SECONDS * GLib.USEC_PER_SEC)
+            this._refresh();
     }
 
     _refresh() {
-        if (!this._cancellable)
-            return;
         const cancellable = this._cancellable;
+        this._lastRefreshUs = GLib.get_monotonic_time();
         if (!this._topRunning) {
             this._topRunning = true;
             run_async(TOP_ARGV, cancellable, output => {
@@ -340,6 +347,8 @@ export class TopInfo {
 
     destroy() {
         this._stop();
+        this._cancellable.cancel();
+        this._menu.sourceActor?.disconnectObject(this);
         this._cpuList.destroy();
         this._memoryList.destroy();
         this._menu.disconnectObject(this);
