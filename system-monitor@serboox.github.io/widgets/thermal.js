@@ -15,7 +15,7 @@ const Thermal = class SystemMonitor_Thermal extends ElementBase {
     };
 
     dashboard_sample() {
-        return [this.vals[0]];
+        return [this._temperature === null ? NaN : this.vals[0]];
     }
 
     constructor(extension, config) {

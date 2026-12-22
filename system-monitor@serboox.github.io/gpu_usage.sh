@@ -34,8 +34,8 @@ GPU_INDEX=${1:-0}
 if nvidia-smi --list-gpus > /dev/null 2>&1  ; then
 	if [ "$GPU_INDEX" = "all" ]; then
 		nvidia-smi --query-gpu=memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits | awk -F', *' '
-			BEGIN { busiest = 0 }
-			{ total += $1; used += $2; if ($3 + 0 > busiest) busiest = $3 + 0 }
+			{ total += $1; used += $2 }
+			$3 ~ /^[0-9]+$/ && (busiest == "" || $3 + 0 > busiest) { busiest = $3 + 0 }
 			END { print total; print used; print busiest }'
 	else
 		nvidia-smi -i "$GPU_INDEX" --query-gpu=memory.total,memory.used,utilization.gpu --format=csv,noheader,nounits | while IFS=', ' read -r a b c; do echo "$a"; echo "$b"; echo "$c"; done

@@ -31,8 +31,9 @@ import * as Main from "resource:///org/gnome/shell/ui/main.js";
 import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 
 import { sm_log } from './utils.js';
-import { parse_bytearray, source_is_alive, source_remove_if_alive } from './common.js';
-import { HISTORY_SAMPLES, DASHBOARD_TYPES, dashboard_element } from './dashboard.js';
+import { parse_bytearray, source_is_alive, source_remove_if_alive, l_limit } from './common.js';
+export { l_limit };
+import { HISTORY_SAMPLES, dashboard_covers } from './dashboard.js';
 
 Clutter.Actor.prototype.raise_top = function raise_top() {
     const parent = this.get_parent();
@@ -57,10 +58,6 @@ function tr(text) {
     return text ? _(text) : '';
 }
 
-export function l_limit(t) {
-    return (t > 0) ? t : 1000;
-}
-
 export function change_text() {
     this.label.visible = this.config['show-text'];
 }
@@ -78,9 +75,17 @@ export function build_menu_info(extension) {
     let firstItem = tray_menu._getMenuItems()[0];
     let lastChild = firstItem?.actor.get_last_child();
     if (lastChild) {
+        // Rows are rebuilt with the last shown texts, so the dashboard never reads empty ones.
+        const texts = new Map(elts.map(element => [element, element.menu_items.map(item => item.text)]));
+        for (const element of elts)
+            element.menu_items.filter(item => !item.get_parent()).forEach(item => item.destroy());
         lastChild.destroy_all_children();
-        for (let elt in elts) {
-            elts[elt].menu_items = elts[elt].create_menu_items();
+        for (const element of elts) {
+            element.menu_items = element.create_menu_items();
+            element.menu_items.forEach((item, i) => {
+                if (texts.get(element)[i] !== undefined)
+                    item.text = texts.get(element)[i];
+            });
         }
     } else {
         return;
@@ -95,9 +100,7 @@ export function build_menu_info(extension) {
     // Populate Table
     let row_index = 0;
     for (let elt in elts) {
-        const {type} = elts[elt].config;
-        if (!elts[elt].menu_visible
-            || (DASHBOARD_TYPES.has(type) && elts[elt] === dashboard_element(elts, type))) {
+        if (!elts[elt].menu_visible || dashboard_covers(elts, elts[elt])) {
             continue;
         }
 
@@ -1093,6 +1096,9 @@ export const ElementBase = class SystemMonitor_ElementBase extends TipBox {
             if (data)
                 this._autoApply(data);
             this._postApply();
+            // A failed collect repeats the last value and must not count as a reading.
+            if (data)
+                this._recordHistory();
             this._updateErrorLogged = false;
         } catch (e) {
             this._logUpdateError(e);
@@ -1105,15 +1111,14 @@ export const ElementBase = class SystemMonitor_ElementBase extends TipBox {
         sm_log(`${this.elt}: update failed: ${e}`, 'error');
     }
     _recordHistory() {
-        const sample = this.dashboard_sample?.();
-        if (!sample || !sample.every(Number.isFinite))
+        const values = this.dashboard_sample?.();
+        if (!values || !values.every(Number.isFinite))
             return;
-        this.history.push(sample);
+        this.history.push({time: GLib.get_monotonic_time(), values});
         if (this.history.length > HISTORY_SAMPLES)
             this.history.shift();
     }
     _postApply() {
-        this._recordHistory();
         this.chart.update();
         for (let i = 0; i < this.tip_vals.length; i++) {
             if (this.tip_labels[i])

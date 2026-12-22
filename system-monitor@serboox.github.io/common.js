@@ -375,4 +375,8 @@ function read_sensor_async(sensorInfo, callback, cancellable = null) {
     }
 }
 
-export { parse_bytearray, source_is_alive, source_remove_if_alive, is_cancelled_error, check_sensors_async, list_sensors_async, read_sensor_async };
+function l_limit(t) {
+    return (t > 0) ? t : 1000;
+}
+
+export { parse_bytearray, l_limit, source_is_alive, source_remove_if_alive, is_cancelled_error, check_sensors_async, list_sensors_async, read_sensor_async };

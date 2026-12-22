@@ -7,7 +7,7 @@ import St from "gi://St";
 
 import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 
-import { is_cancelled_error, source_remove_if_alive } from './common.js';
+import { is_cancelled_error, source_is_alive, source_remove_if_alive } from './common.js';
 import { FanPanel } from './fans.js';
 import { Dashboard } from './dashboard.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
@@ -285,6 +285,14 @@ export class TopInfo {
             return Clutter.EVENT_PROPAGATE;
         }, this);
         this._refresh();
+    }
+
+    // Called by the timer watchdog: a timer destroyed without notice would freeze the open menu.
+    revive_timers() {
+        if (!this._menu.isOpen || (source_is_alive(this._timeoutId) && source_is_alive(this._dashboardTimeoutId)))
+            return false;
+        this._start();
+        return true;
     }
 
     _start() {

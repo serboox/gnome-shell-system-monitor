@@ -26,6 +26,7 @@ const Gpu = class SystemMonitor_Gpu extends ElementBase {
         this._mem = 0;
         this._total = 0;
         this._percentage = 0;
+        this._hasLoad = false;
 
         this.item_name = _('GPU') + this._menuSuffix();
         if (GPU_INDEX_PATTERN.test(this.gpu_index) && this.gpu_index !== '0')
@@ -93,6 +94,7 @@ const Gpu = class SystemMonitor_Gpu extends ElementBase {
         let memTotal = this._parseInt(usage[0]);
         let memUsed = this._parseInt(usage[1]);
         this._percentage = this._parseInt(usage[2]);
+        this._hasLoad = Number.isFinite(parseInt(usage[2], 10));
         if (typeof this.useGiB === 'undefined')
             this._initUnit(memTotal);
         if (this.useGiB) {
@@ -119,7 +121,7 @@ const Gpu = class SystemMonitor_Gpu extends ElementBase {
     }
 
     dashboard_sample() {
-        return [this.vals[0]];
+        return [this._hasLoad ? this.vals[0] : NaN];
     }
 
     _unitStr() {

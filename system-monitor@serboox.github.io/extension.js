@@ -406,6 +406,8 @@ export default class SystemMonitorExtension extends Extension {
             if (elt.revive_timers?.())
                 revived++;
         }
+        if (this._topInfo?.revive_timers())
+            revived++;
         // The pie repaint timer is only armed while the menu is open, so
         // absence is only a fault in that state.
         if (this.__sm.tray.menu.isOpen && !source_is_alive(this.menuTimeout)) {

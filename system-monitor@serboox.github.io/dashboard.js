@@ -5,18 +5,21 @@ import GLib from "gi://GLib";
 import Pango from "gi://Pango";
 import St from "gi://St";
 
-import { parse_bytearray } from './common.js';
+import { parse_bytearray, l_limit } from './common.js';
 
 export const HISTORY_SAMPLES = 120;
 export const DASHBOARD_TYPES = new Set(['cpu', 'memory', 'swap', 'net', 'disk', 'gpu', 'thermal', 'fan']);
 
 const CARDS_PER_ROW = 3;
 const GRID_LINES = 4;
+const GAP_INTERVALS = 3;
+const NO_READING = '—';
 const NET_SCALE_FLOOR_KIB = 64;
 const DISK_SCALE_FLOOR_MIB = 1;
 const STORAGE_PER_ROW = 4;
 const STORAGE_FULL_PERCENT = 90;
 const BYTES_PER_GIB = 1024 ** 3;
+const BYTES_PER_MIB = 1024 ** 2;
 
 const BLUE = [0.38, 0.63, 0.92];
 const PURPLE = [0.75, 0.38, 0.8];
@@ -71,7 +74,7 @@ const CARDS = [
         title: () => _('GPU'),
         colors: [GREEN],
         max: 100,
-        value: element => `${text_of(element, 0)} %`,
+        value: element => element._hasLoad ? `${text_of(element, 0)} %` : NO_READING,
         detail: element => `${_('memory')} ${text_of(element, 3)} ${text_of(element, 4)}`,
     },
     {
@@ -110,15 +113,25 @@ function make_label(styleClass) {
     return label;
 }
 
-function format_span(samples, refreshMs) {
-    const seconds = Math.round(samples * refreshMs / 1000);
+function format_span(history) {
+    const seconds = Math.round((history[history.length - 1].time - history[0].time) / GLib.USEC_PER_SEC);
     return seconds < 90 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
 }
 
 // The one widget of a type that the dashboard shows. Others of the same type stay in the table.
 export function dashboard_element(elements, type) {
-    return elements.find(element => element.config.type === type
-        && (element.config.display || element.menu_visible));
+    return elements.find(element => element.config.type === type && element.menu_visible);
+}
+
+// Whether the dashboard shows the data of a widget, so the table must not repeat it. The fan
+// sensors panel lists every fan, and swap is a part of the memory card.
+export function dashboard_covers(elements, element) {
+    const {type} = element.config;
+    if (type === 'fan')
+        return true;
+    if (!DASHBOARD_TYPES.has(type) || element !== dashboard_element(elements, type))
+        return false;
+    return type !== 'swap' || dashboard_element(elements, 'memory') !== undefined;
 }
 
 export function scale_maximum(history, fixedMax, floor) {
@@ -126,7 +139,7 @@ export function scale_maximum(history, fixedMax, floor) {
         return fixedMax;
     let peak = floor ?? 1;
     for (const sample of history) {
-        for (const value of sample) {
+        for (const value of sample.values) {
             if (value > peak)
                 peak = value;
         }
@@ -134,12 +147,30 @@ export function scale_maximum(history, fixedMax, floor) {
     return peak;
 }
 
-function trace(cr, history, series, max, width, height, inset) {
-    const step = width / (HISTORY_SAMPLES - 1);
-    const offset = HISTORY_SAMPLES - history.length;
+// A pause longer than a few refresh intervals is a sensor that did not answer. The chart must
+// not draw data for that time, so the history is cut there.
+export function split_at_gaps(history, gapUs) {
+    const segments = [];
+    for (const sample of history) {
+        const segment = segments[segments.length - 1];
+        if (segment && sample.time - segment[segment.length - 1].time <= gapUs)
+            segment.push(sample);
+        else
+            segments.push([sample]);
+    }
+    return segments;
+}
+
+// Points are placed by the time they were taken: a changed refresh interval does not move the
+// old ones, and a sensor that stopped answering leaves a gap at the right edge.
+function position(sample, now, windowUs, width) {
+    return width - (now - sample.time) / windowUs * width;
+}
+
+function trace(cr, history, series, {max, width, height, inset, windowUs, now}) {
     history.forEach((sample, i) => {
-        const x = (offset + i) * step;
-        const share = Math.min(Math.max((sample[series] ?? 0) / max, 0), 1);
+        const x = position(sample, now, windowUs, width);
+        const share = Math.min(Math.max((sample.values[series] ?? 0) / max, 0), 1);
         const y = height - inset - share * (height - 2 * inset);
         if (i === 0)
             cr.moveTo(x, y);
@@ -148,7 +179,7 @@ function trace(cr, history, series, max, width, height, inset) {
     });
 }
 
-function draw_chart(area, history, colors, max) {
+function draw_chart(area, history, {colors, max, windowUs, gapUs}) {
     const [width, height] = area.get_surface_size();
     const cr = area.get_context();
     const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
@@ -162,11 +193,14 @@ function draw_chart(area, history, colors, max) {
     }
     cr.stroke();
 
-    if (history.length > 1) {
-        const startX = (HISTORY_SAMPLES - history.length) * width / (HISTORY_SAMPLES - 1);
+    const now = GLib.get_monotonic_time();
+    const shape = {max, width, height, inset: scale, windowUs, now};
+    for (const segment of split_at_gaps(history, gapUs).filter(part => part.length > 1)) {
+        const startX = position(segment[0], now, windowUs, width);
+        const endX = position(segment[segment.length - 1], now, windowUs, width);
         colors.forEach(([red, green, blue], series) => {
-            trace(cr, history, series, max, width, height, scale);
-            cr.lineTo(width, height);
+            trace(cr, segment, series, shape);
+            cr.lineTo(endX, height);
             cr.lineTo(startX, height);
             cr.closePath();
             const gradient = new Cairo.LinearGradient(0, 0, 0, height);
@@ -175,7 +209,7 @@ function draw_chart(area, history, colors, max) {
             cr.setSource(gradient);
             cr.fill();
 
-            trace(cr, history, series, max, width, height, scale);
+            trace(cr, segment, series, shape);
             cr.setSourceRGBA(red, green, blue, 1);
             cr.setLineWidth(1.5 * scale);
             cr.stroke();
@@ -189,6 +223,8 @@ class Card {
         this.spec = spec;
         this._history = [];
         this._max = 1;
+        this._windowUs = 1;
+        this._gapUs = 1;
 
         this.actor = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'sm-dash-card'});
         const header = new St.BoxLayout({x_expand: true});
@@ -206,19 +242,24 @@ class Card {
             this._detail.style = css_color(spec.colors[1]);
 
         this._chart = new St.DrawingArea({x_expand: true, style_class: 'sm-dash-chart'});
-        this._chart.connect('repaint', area => draw_chart(area, this._history, spec.colors, this._max));
+        this._chart.connect('repaint', area => draw_chart(area, this._history,
+            {colors: spec.colors, max: this._max, windowUs: this._windowUs, gapUs: this._gapUs}));
 
         for (const child of [header, this._value, this._detail, this._chart])
             this.actor.add_child(child);
     }
 
     update(element, find) {
-        this._history = element.history;
+        const intervalUs = l_limit(element.config['refresh-time']) * 1000;
+        this._windowUs = HISTORY_SAMPLES * intervalUs;
+        this._gapUs = GAP_INTERVALS * intervalUs;
+        const oldest = GLib.get_monotonic_time() - this._windowUs;
+        this._history = element.history.filter(sample => sample.time >= oldest);
         this._max = scale_maximum(this._history, this.spec.max, this.spec.floor);
         this._value.text = this.spec.value(element, find);
         this._detail.text = this.spec.detail(element, find);
         this._span.text = this._history.length > 1
-            ? format_span(this._history.length, element.config['refresh-time']) : '';
+            ? format_span(this._history) : '';
         this._chart.queue_repaint();
     }
 }
@@ -242,10 +283,16 @@ class StorageTile {
 
     update(path, {used, total}) {
         this._share = total > 0 ? used / total : 0;
-        const percent = Math.round(this._share * 100);
         this._name.text = path === '/' ? path : path.split('/').pop();
-        this._percent.text = `${percent} %`;
-        this._size.text = `${(used / BYTES_PER_GIB).toFixed(0)} / ${(total / BYTES_PER_GIB).toFixed(0)} GiB`;
+        // A total of zero means that the filesystem has not answered yet.
+        if (total > 0) {
+            const [unit, name] = total < BYTES_PER_GIB ? [BYTES_PER_MIB, 'MiB'] : [BYTES_PER_GIB, 'GiB'];
+            this._percent.text = `${Math.round(this._share * 100)} %`;
+            this._size.text = `${(used / unit).toFixed(0)} / ${(total / unit).toFixed(0)} ${name}`;
+        } else {
+            this._percent.text = NO_READING;
+            this._size.text = NO_READING;
+        }
         this._bar.queue_repaint();
     }
 
