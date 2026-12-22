@@ -111,7 +111,13 @@ export class FanPanel {
         header.set_child(headerBox);
         header.connect('clicked', () => this._toggle());
 
-        this._body = new St.BoxLayout({vertical: true, x_expand: true, visible: false, style_class: 'sm-info-fans-body'});
+        this._body = new St.BoxLayout({x_expand: true, visible: false, style_class: 'sm-info-fans-body'});
+        this._body.layout_manager.homogeneous = true;
+        this._columns = [0, 1].map(() => {
+            const column = new St.BoxLayout({vertical: true, x_expand: true});
+            this._body.add_child(column);
+            return column;
+        });
 
         this.actor = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'sm-info-card'});
         this.actor.add_child(header);
@@ -145,14 +151,15 @@ export class FanPanel {
         if (sensors.length !== this._rows.length) {
             for (const row of this._rows)
                 row.box.destroy();
-            this._rows = sensors.map(() => {
+            const perColumn = Math.ceil(sensors.length / this._columns.length);
+            this._rows = sensors.map((_sensor, index) => {
                 const box = new St.BoxLayout({x_expand: true, style_class: 'sm-info-fan-row'});
                 const name = make_label('', 'sm-info-name');
                 name.x_expand = true;
                 const value = make_label('', 'sm-info-value', 'sm-info-fan-value');
                 box.add_child(name);
                 box.add_child(value);
-                this._body.add_child(box);
+                this._columns[Math.floor(index / perColumn)].add_child(box);
                 return {box, name, value};
             });
         }

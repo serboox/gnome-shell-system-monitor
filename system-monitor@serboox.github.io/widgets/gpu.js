@@ -118,6 +118,10 @@ const Gpu = class SystemMonitor_Gpu extends ElementBase {
             this._unitConversion *= 1024 / this._decimals;
     }
 
+    dashboard_sample() {
+        return [this.vals[0]];
+    }
+
     _unitStr() {
         return this.useGiB ? 'GiB' : 'MiB';
     }

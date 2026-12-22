@@ -32,6 +32,7 @@ import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 
 import { sm_log } from './utils.js';
 import { parse_bytearray, source_is_alive, source_remove_if_alive } from './common.js';
+import { HISTORY_SAMPLES, DASHBOARD_TYPES, dashboard_element } from './dashboard.js';
 
 Clutter.Actor.prototype.raise_top = function raise_top() {
     const parent = this.get_parent();
@@ -94,7 +95,9 @@ export function build_menu_info(extension) {
     // Populate Table
     let row_index = 0;
     for (let elt in elts) {
-        if (!elts[elt].menu_visible) {
+        const {type} = elts[elt].config;
+        if (!elts[elt].menu_visible
+            || (DASHBOARD_TYPES.has(type) && elts[elt] === dashboard_element(elts, type))) {
             continue;
         }
 
@@ -118,7 +121,9 @@ export function build_menu_info(extension) {
 
         row_index++;
     }
-    tray_menu._getMenuItems()[0].actor.get_last_child().add_child(menu_info_box_table);
+    const tableItem = tray_menu._getMenuItems()[0];
+    tableItem.actor.get_last_child().add_child(menu_info_box_table);
+    tableItem.actor.visible = row_index > 0;
 }
 
 export function change_menu() {
@@ -675,6 +680,7 @@ export const ElementBase = class SystemMonitor_ElementBase extends TipBox {
         this.graph_scale_cooldown_delay_minutes = 0;
 
         this.vals = [];
+        this.history = [];
         this.tip_labels = [];
         this.tip_vals = [];
         this.tip_unit_labels = [];
@@ -1098,7 +1104,16 @@ export const ElementBase = class SystemMonitor_ElementBase extends TipBox {
         this._updateErrorLogged = true;
         sm_log(`${this.elt}: update failed: ${e}`, 'error');
     }
+    _recordHistory() {
+        const sample = this.dashboard_sample?.();
+        if (!sample || !sample.every(Number.isFinite))
+            return;
+        this.history.push(sample);
+        if (this.history.length > HISTORY_SAMPLES)
+            this.history.shift();
+    }
     _postApply() {
+        this._recordHistory();
         this.chart.update();
         for (let i = 0; i < this.tip_vals.length; i++) {
             if (this.tip_labels[i])

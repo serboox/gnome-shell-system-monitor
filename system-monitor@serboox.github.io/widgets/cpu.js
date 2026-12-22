@@ -139,6 +139,8 @@ const Cpu = class SystemMonitor_Cpu extends ElementBase {
             }
         }
 
+        this._busyPercent = percent;
+
         let other = 100;
         for (let i = 0; i < this.usage.length; i++) {
             other -= this.usage[i];
@@ -158,6 +160,9 @@ const Cpu = class SystemMonitor_Cpu extends ElementBase {
                 average: avg.toString(),
             },
         };
+    }
+    dashboard_sample() {
+        return [this._busyPercent];
     }
     create_extra_text_items() {
         const Style = this.extension._Style;

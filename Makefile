@@ -12,6 +12,7 @@ BASE_MODULES = \
   $(UUID)/migration.js \
   $(UUID)/processes.js \
   $(UUID)/fans.js \
+  $(UUID)/dashboard.js \
   $(UUID)/common.js \
   $(UUID)/README* \
   $(UUID)/metadata.json \
@@ -26,7 +27,7 @@ VERSION ?= 0
 ZIPFILE = $(UUID).zip
 
 # Files that must be present in the release zip (sanity check)
-RELEASE_REQUIRED = metadata.json extension.js prefs.js base.js processes.js fans.js stylesheet.css \
+RELEASE_REQUIRED = metadata.json extension.js prefs.js base.js processes.js fans.js dashboard.js stylesheet.css \
     schemas/org.gnome.shell.extensions.system-monitor.gschema.xml \
     widgets/cpu.js ui/prefsGeneralSettings.ui
 

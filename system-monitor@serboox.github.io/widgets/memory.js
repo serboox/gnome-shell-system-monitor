@@ -80,6 +80,10 @@ const Mem = class SystemMonitor_Mem extends ElementBase {
         };
     }
 
+    dashboard_sample() {
+        return [this.vals[0] * 100];
+    }
+
     _unitStr() {
         return this.useGiB ? 'GiB' : 'MiB';
     }

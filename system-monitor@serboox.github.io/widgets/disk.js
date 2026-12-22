@@ -23,6 +23,10 @@ const Disk = class SystemMonitor_Disk extends ElementBase {
         tooltipUnit: 'MiB/s',
     };
 
+    dashboard_sample() {
+        return [this.vals[0], this.vals[1]];
+    }
+
     constructor(extension, config) {
         super(extension, config);
         this.mounts = extension._MountsMonitor.get_mounts();

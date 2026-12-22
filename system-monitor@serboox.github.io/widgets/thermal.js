@@ -14,6 +14,10 @@ const Thermal = class SystemMonitor_Thermal extends ElementBase {
         panelUnit: '',
     };
 
+    dashboard_sample() {
+        return [this.vals[0]];
+    }
+
     constructor(extension, config) {
         super(extension, config);
         this.max = 100;

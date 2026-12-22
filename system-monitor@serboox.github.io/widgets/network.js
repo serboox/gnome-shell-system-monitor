@@ -144,6 +144,10 @@ const Net = class SystemMonitor_Net extends ElementBase {
         }
     }
 
+    dashboard_sample() {
+        return [this.vals[0], this.vals[2]];
+    }
+
     collect() {
         let accum = [0, 0, 0, 0, 0];
         for (let ifn in this.ifs) {

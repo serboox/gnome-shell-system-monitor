@@ -86,7 +86,8 @@ function parseMonitorConfigs(strv) {
 function change_usage(extension) {
     let usage = extension._Schema.get_string('disk-usage-style');
     extension.__sm.pie.show(usage === 'pie');
-    extension.__sm.bar.show(usage === 'bar');
+    // The dashboard draws the mount bars as tiles.
+    extension.__sm.bar.show(false);
 }
 
 export default class SystemMonitorExtension extends Extension {
@@ -311,7 +312,7 @@ export default class SystemMonitorExtension extends Extension {
 
         build_menu_info(this);
 
-        this._topInfo = new TopInfo(tray.menu);
+        this._topInfo = new TopInfo(tray.menu, this);
 
         tray.menu.addMenuItem(new PopupMenu.PopupSeparatorMenuItem());
 

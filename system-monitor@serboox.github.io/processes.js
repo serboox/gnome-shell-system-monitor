@@ -9,6 +9,8 @@ import * as PopupMenu from "resource:///org/gnome/shell/ui/popupMenu.js";
 
 import { is_cancelled_error, source_remove_if_alive } from './common.js';
 import { FanPanel } from './fans.js';
+import { Dashboard } from './dashboard.js';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import { sm_log } from './utils.js';
 
 const REFRESH_SECONDS = 5;
@@ -16,12 +18,15 @@ const MIN_PREFETCH_INTERVAL_SECONDS = 3;
 const TOP_ROWS = 5;
 const TOP_SAMPLE_SECONDS = '1';
 const MENU_POSITION_AFTER_STATS = 1;
+const DASHBOARD_REFRESH_SECONDS = 1;
+const MENU_WIDTH_PX = 1040;
+const MENU_SCREEN_MARGIN_PX = 80;
 
 const WARN_PERCENT = 50;
 const HOT_PERCENT = 80;
 const WARN_TEMPERATURE = 70;
 const HOT_TEMPERATURE = 85;
-const BAR_WIDTH_PX = 140;
+const BAR_WIDTH_PX = 400;
 const COPIED_FLASH_MS = 900;
 
 const TOP_COLUMNS = {pid: 0, cpu: 8, res: 5, name: 11};
@@ -227,13 +232,14 @@ class GpuRow {
     }
 }
 
-// Always-visible block under the stats table, set off by a rule: busiest processes by CPU and
-// memory, and the load of every GPU. It refreshes every few seconds while the menu is open. The
+// Always-visible block of the menu: load dashboards, busiest processes by CPU and memory, the
+// load of every GPU and the fan sensors. It refreshes every few seconds while the menu is open. The
 // first sample is taken at startup and another when the pointer reaches the panel button, and the
 // previous values stay on screen until new ones arrive, so the block is never empty on open.
 export class TopInfo {
-    constructor(menu) {
+    constructor(menu, extension) {
         this._menu = menu;
+        this._dashboardTimeoutId = null;
         this._cancellable = new Gio.Cancellable();
         this._timeoutId = null;
         this._lastRefreshUs = 0;
@@ -253,6 +259,8 @@ export class TopInfo {
         this._gpuBox.add_child(make_label(_('GPU'), 'sm-info-title'));
 
         const root = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'sm-info'});
+        this._dashboard = new Dashboard(extension);
+        root.add_child(this._dashboard.actor);
         root.add_child(columns);
         root.add_child(this._gpuBox);
         this._fanPanel = new FanPanel();
@@ -260,9 +268,11 @@ export class TopInfo {
 
         this.item = new PopupMenu.PopupBaseMenuItem({reactive: false, can_focus: false});
         this.item.actor.add_child(root);
-        this._separator = new PopupMenu.PopupSeparatorMenuItem();
-        menu.addMenuItem(this._separator, MENU_POSITION_AFTER_STATS);
-        menu.addMenuItem(this.item, MENU_POSITION_AFTER_STATS + 1);
+        menu.addMenuItem(this.item, MENU_POSITION_AFTER_STATS);
+        const monitor = Main.layoutManager.primaryMonitor;
+        const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+        const available = monitor ? monitor.width / scale - MENU_SCREEN_MARGIN_PX : MENU_WIDTH_PX;
+        root.style = `width: ${Math.round(Math.min(MENU_WIDTH_PX, available))}px;`;
 
         menu.connectObject('open-state-changed', (_menu, isOpen) => {
             if (isOpen)
@@ -280,6 +290,11 @@ export class TopInfo {
     _start() {
         this._stop();
         this._refreshIfStale();
+        this._dashboard.refresh();
+        this._dashboardTimeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, DASHBOARD_REFRESH_SECONDS, () => {
+            this._dashboard.refresh();
+            return GLib.SOURCE_CONTINUE;
+        });
         this._timeoutId = GLib.timeout_add_seconds(GLib.PRIORITY_DEFAULT, REFRESH_SECONDS, () => {
             this._refresh();
             return GLib.SOURCE_CONTINUE;
@@ -289,6 +304,8 @@ export class TopInfo {
     _stop() {
         source_remove_if_alive(this._timeoutId);
         this._timeoutId = null;
+        source_remove_if_alive(this._dashboardTimeoutId);
+        this._dashboardTimeoutId = null;
     }
 
     _refreshIfStale() {
@@ -359,6 +376,5 @@ export class TopInfo {
         this._memoryList.destroy();
         this._menu.disconnectObject(this);
         this.item.destroy();
-        this._separator.destroy();
     }
 }

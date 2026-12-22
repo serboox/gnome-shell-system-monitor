@@ -1,0 +1,325 @@
+import { gettext as _ } from "resource:///org/gnome/shell/extensions/extension.js";
+import Cairo from "cairo";
+import Clutter from "gi://Clutter";
+import GLib from "gi://GLib";
+import Pango from "gi://Pango";
+import St from "gi://St";
+
+import { parse_bytearray } from './common.js';
+
+export const HISTORY_SAMPLES = 120;
+export const DASHBOARD_TYPES = new Set(['cpu', 'memory', 'swap', 'net', 'disk', 'gpu', 'thermal', 'fan']);
+
+const CARDS_PER_ROW = 3;
+const GRID_LINES = 4;
+const NET_SCALE_FLOOR_KIB = 64;
+const DISK_SCALE_FLOOR_MIB = 1;
+const STORAGE_PER_ROW = 4;
+const STORAGE_FULL_PERCENT = 90;
+const BYTES_PER_GIB = 1024 ** 3;
+
+const BLUE = [0.38, 0.63, 0.92];
+const PURPLE = [0.75, 0.38, 0.8];
+const GREEN = [0.34, 0.89, 0.54];
+const TEAL = [0.2, 0.82, 0.75];
+const ORANGE = [1, 0.47, 0];
+const YELLOW = [0.97, 0.89, 0.36];
+const RED = [1, 0.42, 0.42];
+
+function load_average() {
+    try {
+        const [ok, bytes] = GLib.file_get_contents('/proc/loadavg');
+        return ok ? parse_bytearray(bytes).split(' ').slice(0, 3).join('  ') : '';
+    } catch {
+        return '';
+    }
+}
+
+function text_of(element, index) {
+    return element.menu_items[index]?.text ?? '';
+}
+
+function dual_value(element, arrow, value_index, unit_index) {
+    return `${arrow} ${text_of(element, value_index)} ${text_of(element, unit_index)}`;
+}
+
+// Each card reads the history that its widget already samples for the panel, so the dashboard
+// adds no polling of its own.
+const CARDS = [
+    {
+        type: 'cpu',
+        title: () => _('CPU'),
+        colors: [BLUE],
+        max: 100,
+        value: element => `${text_of(element, 0)} %`,
+        detail: () => `${_('load')} ${load_average()}`,
+    },
+    {
+        type: 'memory',
+        title: () => _('Memory'),
+        colors: [PURPLE],
+        max: 100,
+        value: element => `${text_of(element, 0)} %`,
+        detail: (element, find) => {
+            const swap = find('swap');
+            const used = `${text_of(element, 3)} ${text_of(element, 4)}`;
+            return swap ? `${used}  ·  ${_('swap')} ${text_of(swap, 0)} %` : used;
+        },
+    },
+    {
+        type: 'gpu',
+        title: () => _('GPU'),
+        colors: [GREEN],
+        max: 100,
+        value: element => `${text_of(element, 0)} %`,
+        detail: element => `${_('memory')} ${text_of(element, 3)} ${text_of(element, 4)}`,
+    },
+    {
+        type: 'net',
+        title: () => _('Network'),
+        colors: [TEAL, ORANGE],
+        floor: NET_SCALE_FLOOR_KIB,
+        value: element => dual_value(element, '↓', 0, 1),
+        detail: element => dual_value(element, '↑', 3, 4),
+    },
+    {
+        type: 'disk',
+        title: () => _('Disk'),
+        colors: [YELLOW, ORANGE],
+        floor: DISK_SCALE_FLOOR_MIB,
+        value: element => dual_value(element, 'R', 0, 1),
+        detail: element => dual_value(element, 'W', 3, 4),
+    },
+    {
+        type: 'thermal',
+        title: () => _('Temperature'),
+        colors: [RED],
+        max: 100,
+        value: element => `${text_of(element, 0)} ${text_of(element, 1)}`,
+        detail: element => element.item_name,
+    },
+];
+
+function css_color(color) {
+    return `color: rgb(${color.map(channel => Math.round(channel * 255)).join(', ')});`;
+}
+
+function make_label(styleClass) {
+    const label = new St.Label({style_class: styleClass, y_align: Clutter.ActorAlign.CENTER});
+    label.clutter_text.ellipsize = Pango.EllipsizeMode.END;
+    return label;
+}
+
+function format_span(samples, refreshMs) {
+    const seconds = Math.round(samples * refreshMs / 1000);
+    return seconds < 90 ? `${seconds} s` : `${Math.round(seconds / 60)} min`;
+}
+
+// The one widget of a type that the dashboard shows. Others of the same type stay in the table.
+export function dashboard_element(elements, type) {
+    return elements.find(element => element.config.type === type
+        && (element.config.display || element.menu_visible));
+}
+
+export function scale_maximum(history, fixedMax, floor) {
+    if (fixedMax)
+        return fixedMax;
+    let peak = floor ?? 1;
+    for (const sample of history) {
+        for (const value of sample) {
+            if (value > peak)
+                peak = value;
+        }
+    }
+    return peak;
+}
+
+function trace(cr, history, series, max, width, height, inset) {
+    const step = width / (HISTORY_SAMPLES - 1);
+    const offset = HISTORY_SAMPLES - history.length;
+    history.forEach((sample, i) => {
+        const x = (offset + i) * step;
+        const share = Math.min(Math.max((sample[series] ?? 0) / max, 0), 1);
+        const y = height - inset - share * (height - 2 * inset);
+        if (i === 0)
+            cr.moveTo(x, y);
+        else
+            cr.lineTo(x, y);
+    });
+}
+
+function draw_chart(area, history, colors, max) {
+    const [width, height] = area.get_surface_size();
+    const cr = area.get_context();
+    const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
+
+    cr.setLineWidth(scale);
+    cr.setSourceRGBA(1, 1, 1, 0.07);
+    for (let i = 1; i < GRID_LINES; i++) {
+        const y = Math.round(height * i / GRID_LINES) + 0.5;
+        cr.moveTo(0, y);
+        cr.lineTo(width, y);
+    }
+    cr.stroke();
+
+    if (history.length > 1) {
+        const startX = (HISTORY_SAMPLES - history.length) * width / (HISTORY_SAMPLES - 1);
+        colors.forEach(([red, green, blue], series) => {
+            trace(cr, history, series, max, width, height, scale);
+            cr.lineTo(width, height);
+            cr.lineTo(startX, height);
+            cr.closePath();
+            const gradient = new Cairo.LinearGradient(0, 0, 0, height);
+            gradient.addColorStopRGBA(0, red, green, blue, 0.45);
+            gradient.addColorStopRGBA(1, red, green, blue, 0.02);
+            cr.setSource(gradient);
+            cr.fill();
+
+            trace(cr, history, series, max, width, height, scale);
+            cr.setSourceRGBA(red, green, blue, 1);
+            cr.setLineWidth(1.5 * scale);
+            cr.stroke();
+        });
+    }
+    cr.$dispose();
+}
+
+class Card {
+    constructor(spec) {
+        this.spec = spec;
+        this._history = [];
+        this._max = 1;
+
+        this.actor = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'sm-dash-card'});
+        const header = new St.BoxLayout({x_expand: true});
+        const title = make_label('sm-dash-title');
+        title.text = spec.title();
+        title.x_expand = true;
+        this._span = make_label('sm-dash-span');
+        header.add_child(title);
+        header.add_child(this._span);
+
+        this._value = make_label('sm-dash-value');
+        this._value.style = css_color(spec.colors[0]);
+        this._detail = make_label('sm-dash-detail');
+        if (spec.colors.length > 1)
+            this._detail.style = css_color(spec.colors[1]);
+
+        this._chart = new St.DrawingArea({x_expand: true, style_class: 'sm-dash-chart'});
+        this._chart.connect('repaint', area => draw_chart(area, this._history, spec.colors, this._max));
+
+        for (const child of [header, this._value, this._detail, this._chart])
+            this.actor.add_child(child);
+    }
+
+    update(element, find) {
+        this._history = element.history;
+        this._max = scale_maximum(this._history, this.spec.max, this.spec.floor);
+        this._value.text = this.spec.value(element, find);
+        this._detail.text = this.spec.detail(element, find);
+        this._span.text = this._history.length > 1
+            ? format_span(this._history.length, element.config['refresh-time']) : '';
+        this._chart.queue_repaint();
+    }
+}
+
+class StorageTile {
+    constructor() {
+        this._share = 0;
+        this.actor = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'sm-dash-card'});
+        const header = new St.BoxLayout({x_expand: true});
+        this._name = make_label('sm-dash-title');
+        this._name.x_expand = true;
+        this._percent = make_label('sm-dash-storage-percent');
+        header.add_child(this._name);
+        header.add_child(this._percent);
+        this._bar = new St.DrawingArea({x_expand: true, style_class: 'sm-dash-storage-bar'});
+        this._bar.connect('repaint', area => this._draw(area));
+        this._size = make_label('sm-dash-detail');
+        for (const child of [header, this._bar, this._size])
+            this.actor.add_child(child);
+    }
+
+    update(path, {used, total}) {
+        this._share = total > 0 ? used / total : 0;
+        const percent = Math.round(this._share * 100);
+        this._name.text = path === '/' ? path : path.split('/').pop();
+        this._percent.text = `${percent} %`;
+        this._size.text = `${(used / BYTES_PER_GIB).toFixed(0)} / ${(total / BYTES_PER_GIB).toFixed(0)} GiB`;
+        this._bar.queue_repaint();
+    }
+
+    _draw(area) {
+        const [width, height] = area.get_surface_size();
+        const cr = area.get_context();
+        const [red, green, blue] = this._share * 100 >= STORAGE_FULL_PERCENT ? RED : BLUE;
+        cr.setLineCap(Cairo.LineCap.ROUND);
+        cr.setLineWidth(height);
+        cr.setSourceRGBA(1, 1, 1, 0.12);
+        cr.moveTo(height / 2, height / 2);
+        cr.lineTo(width - height / 2, height / 2);
+        cr.stroke();
+        if (this._share > 0) {
+            cr.setSourceRGBA(red, green, blue, 1);
+            cr.moveTo(height / 2, height / 2);
+            cr.lineTo(height / 2 + this._share * (width - height), height / 2);
+            cr.stroke();
+        }
+        cr.$dispose();
+    }
+}
+
+export class Dashboard {
+    constructor(extension) {
+        this._extension = extension;
+        this._storage = [];
+        this._cards = CARDS.map(spec => new Card(spec));
+        this.actor = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'sm-dash'});
+        for (let start = 0; start < this._cards.length; start += CARDS_PER_ROW) {
+            const row = new St.BoxLayout({x_expand: true, style_class: 'sm-dash-row'});
+            row.layout_manager.homogeneous = true;
+            for (const card of this._cards.slice(start, start + CARDS_PER_ROW))
+                row.add_child(card.actor);
+            this.actor.add_child(row);
+        }
+        this._storageBox = new St.BoxLayout({vertical: true, x_expand: true, style_class: 'sm-dash'});
+        this.actor.add_child(this._storageBox);
+    }
+
+    _refreshStorage() {
+        const monitor = this._extension._MountsMonitor;
+        const shown = this._extension._Schema.get_string('disk-usage-style') === 'bar';
+        const mounts = shown ? monitor.get_mounts() : [];
+        this._storageBox.visible = mounts.length > 0;
+        if (mounts.length !== this._storage.length) {
+            this._storageBox.destroy_all_children();
+            let row;
+            this._storage = mounts.map((_mount, index) => {
+                if (index % STORAGE_PER_ROW === 0) {
+                    row = new St.BoxLayout({x_expand: true, style_class: 'sm-dash-row'});
+                    row.layout_manager.homogeneous = true;
+                    this._storageBox.add_child(row);
+                }
+                const tile = new StorageTile();
+                row.add_child(tile.actor);
+                return tile;
+            });
+        }
+        if (mounts.length > 0)
+            monitor.refresh_usage();
+        mounts.forEach((path, i) => this._storage[i].update(path, monitor.get_usage(path)));
+    }
+
+    refresh() {
+        // Widgets are rebuilt when settings change, so they are looked up on every refresh.
+        const elements = this._extension.__sm.elts;
+        const find = type => dashboard_element(elements, type);
+        for (const card of this._cards) {
+            const element = find(card.spec.type);
+            card.actor.visible = element !== undefined;
+            if (element)
+                card.update(element, find);
+        }
+        this._refreshStorage();
+    }
+}
