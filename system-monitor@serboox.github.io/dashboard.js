@@ -46,6 +46,10 @@ function dual_value(element, arrow, value_index, unit_index) {
     return `${arrow} ${text_of(element, value_index)} ${text_of(element, unit_index)}`;
 }
 
+function percent_text(percent) {
+    return Number.isFinite(percent) ? `${Math.round(percent)} %` : NO_READING;
+}
+
 // Each card reads the history that its widget already samples for the panel, so the dashboard
 // adds no polling of its own.
 const CARDS = [
@@ -72,10 +76,19 @@ const CARDS = [
     {
         type: 'gpu',
         title: () => _('GPU'),
-        colors: [GREEN],
+        colors: [GREEN, PURPLE],
         max: 100,
         value: element => element._hasLoad ? `${text_of(element, 0)} %` : NO_READING,
-        detail: element => `${_('memory')} ${text_of(element, 3)} ${text_of(element, 4)}`,
+        detail: () => _('load'),
+        second: {
+            value: element => percent_text(element.memory_percent()),
+            detail: element => {
+                const size = Number.isFinite(element.memory_percent())
+                    ? `${text_of(element, 3).replace(/\s+/g, ' ')} ${text_of(element, 4)}` : NO_READING;
+                return `${_('VRAM')} ${size}`;
+            },
+        },
+        filledSeries: 1,
     },
     {
         type: 'net',
@@ -170,7 +183,7 @@ function position(sample, now, windowUs, width) {
 function trace(cr, history, series, {max, width, height, inset, windowUs, now}) {
     history.forEach((sample, i) => {
         const x = position(sample, now, windowUs, width);
-        const share = Math.min(Math.max((sample.values[series] ?? 0) / max, 0), 1);
+        const share = Math.min(Math.max(sample.values[series] / max, 0), 1);
         const y = height - inset - share * (height - 2 * inset);
         if (i === 0)
             cr.moveTo(x, y);
@@ -179,7 +192,7 @@ function trace(cr, history, series, {max, width, height, inset, windowUs, now}) 
     });
 }
 
-function draw_chart(area, history, {colors, max, windowUs, gapUs}) {
+function draw_chart(area, history, {colors, filledSeries, max, windowUs, gapUs}) {
     const [width, height] = area.get_surface_size();
     const cr = area.get_context();
     const scale = St.ThemeContext.get_for_stage(global.stage).scale_factor;
@@ -195,26 +208,27 @@ function draw_chart(area, history, {colors, max, windowUs, gapUs}) {
 
     const now = GLib.get_monotonic_time();
     const shape = {max, width, height, inset: scale, windowUs, now};
-    for (const segment of split_at_gaps(history, gapUs).filter(part => part.length > 1)) {
-        const startX = position(segment[0], now, windowUs, width);
-        const endX = position(segment[segment.length - 1], now, windowUs, width);
-        colors.forEach(([red, green, blue], series) => {
-            trace(cr, segment, series, shape);
-            cr.lineTo(endX, height);
-            cr.lineTo(startX, height);
-            cr.closePath();
-            const gradient = new Cairo.LinearGradient(0, 0, 0, height);
-            gradient.addColorStopRGBA(0, red, green, blue, 0.45);
-            gradient.addColorStopRGBA(1, red, green, blue, 0.02);
-            cr.setSource(gradient);
-            cr.fill();
+    colors.forEach(([red, green, blue], series) => {
+        const readings = history.filter(sample => Number.isFinite(sample.values[series]));
+        for (const segment of split_at_gaps(readings, gapUs).filter(part => part.length > 1)) {
+            if (series < filledSeries) {
+                trace(cr, segment, series, shape);
+                cr.lineTo(position(segment[segment.length - 1], now, windowUs, width), height);
+                cr.lineTo(position(segment[0], now, windowUs, width), height);
+                cr.closePath();
+                const gradient = new Cairo.LinearGradient(0, 0, 0, height);
+                gradient.addColorStopRGBA(0, red, green, blue, 0.45);
+                gradient.addColorStopRGBA(1, red, green, blue, 0.02);
+                cr.setSource(gradient);
+                cr.fill();
+            }
 
             trace(cr, segment, series, shape);
             cr.setSourceRGBA(red, green, blue, 1);
             cr.setLineWidth(1.5 * scale);
             cr.stroke();
-        });
-    }
+        }
+    });
     cr.$dispose();
 }
 
@@ -238,15 +252,40 @@ class Card {
         this._value = make_label('sm-dash-value');
         this._value.style = css_color(spec.colors[0]);
         this._detail = make_label('sm-dash-detail');
-        if (spec.colors.length > 1)
+        if (spec.colors.length > 1 && !spec.second)
             this._detail.style = css_color(spec.colors[1]);
 
         this._chart = new St.DrawingArea({x_expand: true, style_class: 'sm-dash-chart'});
         this._chart.connect('repaint', area => draw_chart(area, this._history,
-            {colors: spec.colors, max: this._max, windowUs: this._windowUs, gapUs: this._gapUs}));
+            {
+                colors: spec.colors,
+                filledSeries: spec.filledSeries ?? spec.colors.length,
+                max: this._max,
+                windowUs: this._windowUs,
+                gapUs: this._gapUs,
+            }));
 
-        for (const child of [header, this._value, this._detail, this._chart])
+        const readings = spec.second ? [this._makeColumns()] : [this._value, this._detail];
+        for (const child of [header, ...readings, this._chart])
             this.actor.add_child(child);
+    }
+
+    // Equal halves keep the second value in place when the digits of the first one change.
+    _makeColumns() {
+        this._secondValue = make_label('sm-dash-value');
+        this._secondDetail = make_label('sm-dash-detail');
+        for (const label of [this._secondValue, this._secondDetail])
+            label.style = css_color(this.spec.colors[1]);
+
+        const columns = new St.BoxLayout({x_expand: true});
+        columns.layout_manager.homogeneous = true;
+        for (const labels of [[this._value, this._detail], [this._secondValue, this._secondDetail]]) {
+            const column = new St.BoxLayout({vertical: true, x_expand: true});
+            for (const label of labels)
+                column.add_child(label);
+            columns.add_child(column);
+        }
+        return columns;
     }
 
     update(element, find) {
@@ -258,6 +297,10 @@ class Card {
         this._max = scale_maximum(this._history, this.spec.max, this.spec.floor);
         this._value.text = this.spec.value(element, find);
         this._detail.text = this.spec.detail(element, find);
+        if (this.spec.second) {
+            this._secondValue.text = this.spec.second.value(element);
+            this._secondDetail.text = this.spec.second.detail(element);
+        }
         this._span.text = this._history.length > 1
             ? format_span(this._history) : '';
         this._chart.queue_repaint();

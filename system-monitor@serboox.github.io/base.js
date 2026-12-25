@@ -1112,7 +1112,7 @@ export const ElementBase = class SystemMonitor_ElementBase extends TipBox {
     }
     _recordHistory() {
         const values = this.dashboard_sample?.();
-        if (!values || !values.every(Number.isFinite))
+        if (!values?.some(Number.isFinite))
             return;
         this.history.push({time: GLib.get_monotonic_time(), values});
         if (this.history.length > HISTORY_SAMPLES)

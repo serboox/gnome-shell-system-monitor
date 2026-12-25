@@ -27,6 +27,7 @@ const Gpu = class SystemMonitor_Gpu extends ElementBase {
         this._total = 0;
         this._percentage = 0;
         this._hasLoad = false;
+        this._memoryPercent = NaN;
 
         this.item_name = _('GPU') + this._menuSuffix();
         if (GPU_INDEX_PATTERN.test(this.gpu_index) && this.gpu_index !== '0')
@@ -61,8 +62,12 @@ const Gpu = class SystemMonitor_Gpu extends ElementBase {
                 }
                 this._parseOutput(output);
                 if (this._total === 0) {
-                    callback({metrics: {used: 0, memory: 0}, display: '0',
-                        detail: '', detailUnit: this._unitStr()});
+                    callback({
+                        metrics: {used: this._percentage, memory: 0},
+                        display: Math.round(this._percentage).toLocaleString(this.extension._Locale),
+                        detail: '',
+                        detailUnit: this._unitStr(),
+                    });
                 } else {
                     const Locale = this.extension._Locale;
                     let memPct = this._mem / this._total * 100 - this._percentage;
@@ -95,6 +100,7 @@ const Gpu = class SystemMonitor_Gpu extends ElementBase {
         let memUsed = this._parseInt(usage[1]);
         this._percentage = this._parseInt(usage[2]);
         this._hasLoad = Number.isFinite(parseInt(usage[2], 10));
+        this._memoryPercent = memTotal > 0 ? Math.min(memUsed / memTotal * 100, 100) : NaN;
         if (typeof this.useGiB === 'undefined')
             this._initUnit(memTotal);
         if (this.useGiB) {
@@ -120,8 +126,12 @@ const Gpu = class SystemMonitor_Gpu extends ElementBase {
             this._unitConversion *= 1024 / this._decimals;
     }
 
+    memory_percent() {
+        return this._memoryPercent;
+    }
+
     dashboard_sample() {
-        return [this._hasLoad ? this.vals[0] : NaN];
+        return [this._hasLoad ? this.vals[0] : NaN, this.memory_percent()];
     }
 
     _unitStr() {
